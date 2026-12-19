@@ -116,8 +116,9 @@ def main():
     download_missing_csvs(log=log)
     data_ok = verify_data_integrity(log=log)
     if not data_ok:
-        log("\nWARNING: Some files missing or have MD5 mismatches.")
-        log("Download from: https://doi.org/10.5281/zenodo.19246122  (latest version)")
+        log("\nWARNING: Some files missing or have MD5 mismatches; results may not match the paper.")
+        log("Delete any file reported above and re-run to download it again, or get it from")
+        log("https://doi.org/10.5281/zenodo.19246122  (latest version)")
 
     # ------------------------------------------------------------------
     # Step 1: Statistical analyses (1–7)

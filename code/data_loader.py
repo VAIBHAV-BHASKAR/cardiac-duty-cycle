@@ -68,6 +68,9 @@ def _latest_zenodo_files(log=print):
     return links
 
 
+DOWNLOAD_ATTEMPTS = 3
+
+
 def download_missing_csvs(log=print):
     """Download missing baseline CSVs from the latest Zenodo version, then check MD5."""
     import shutil
@@ -95,20 +98,26 @@ def download_missing_csvs(log=print):
             continue
         dest = DATA_DIR / fname
         tmp = dest.with_name(dest.name + ".part")
-        log(f"    Downloading {fname}...")
-        try:
-            with urllib.request.urlopen(url, timeout=120) as resp, open(tmp, "wb") as out:
-                shutil.copyfileobj(resp, out, length=1 << 20)
-            tmp.replace(dest)
-            if md5_file(dest) != EXPECTED_MD5[fname]:
-                log(f"    WARNING: MD5 mismatch for {fname}")
-                ok = False
-            else:
-                log(f"    OK ({dest.stat().st_size / 1e6:.1f} MB, MD5 verified)")
-        except Exception as e:
-            log(f"    FAILED: {e}")
+        # urllib does not raise when a server closes the connection early, so a
+        # short transfer is only caught by the MD5. Check it before the file is
+        # put in place, and retry: a damaged file must never look "present".
+        for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+            log(f"    Downloading {fname}..." if attempt == 1 else
+                f"    Retrying {fname} (attempt {attempt}/{DOWNLOAD_ATTEMPTS})...")
+            try:
+                with urllib.request.urlopen(url, timeout=120) as resp, open(tmp, "wb") as out:
+                    shutil.copyfileobj(resp, out, length=1 << 20)
+                if md5_file(tmp) == EXPECTED_MD5[fname]:
+                    tmp.replace(dest)
+                    log(f"    OK ({dest.stat().st_size / 1e6:.1f} MB, MD5 verified)")
+                    break
+                log(f"    MD5 mismatch after {tmp.stat().st_size:,} bytes (incomplete transfer)")
+            except Exception as e:
+                log(f"    Download error: {e}")
             if tmp.exists():
                 tmp.unlink()
+        else:
+            log(f"    FAILED: {fname} did not arrive intact in {DOWNLOAD_ATTEMPTS} attempts")
             ok = False
     return ok
 
