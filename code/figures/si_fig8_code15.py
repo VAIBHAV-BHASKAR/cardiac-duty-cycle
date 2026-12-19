@@ -1,11 +1,9 @@
-"""SI Figure 8 (v1.3): CODE-15% distributions and age trends.
-
-(Was SI Fig 6 in manuscript v1.0; renumbered to SI Fig 8 in v1.3.)
+"""ESM Figure S8: CODE-15% distribution cohort (N = 227,243) and age trends.
 
 Group naming: in CODE-15% the 'healthy' group corresponds to the
 manuscript's "Patients (non-pathological ECG)" (NPE) — these are tele-ECG
 referrals classified as normal_ecg, NOT screened healthy controls. Figure
-labels follow the v1.3 patient-centric naming convention.
+labels follow the manuscript's patient-centric naming convention.
 """
 
 import numpy as np

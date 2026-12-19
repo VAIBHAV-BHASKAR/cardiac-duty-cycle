@@ -1,4 +1,9 @@
-"""Analysis 1: Gold-standard databases (LUDB + QTDB) — full manual annotation."""
+"""Analysis 1: Gold-standard databases (LUDB + QTDB) — full manual annotation.
+
+Tier-1 manual R-peak and T-end annotations undergo no post-hoc beat
+rejection (Table 1): LUDB keeps all 1,442 beats (HC mode 0.352) and QTDB
+all 3,371 beats in 101 records.
+"""
 
 from scipy import stats
 
@@ -11,7 +16,7 @@ def run(log=print):
 
     # --- LUDB ---
     log("  Loading LUDB...")
-    ludb = apply_quality_filters(load_beats("ludb_beats.csv"), log=log)
+    ludb = apply_quality_filters(load_beats("ludb_beats.csv"), reject_beats=False, log=log)
     ludb_subj = subject_level_aggregate(ludb)
 
     hc = ludb_subj[ludb_subj["group"] == "healthy"]
@@ -21,7 +26,7 @@ def run(log=print):
     hc_mode, hc_ci = bootstrap_mode(hc["CDC_median"].values)
     pa_mode, pa_ci = bootstrap_mode(pa["CDC_median"].values)
     log(f"  Healthy mode = {hc_mode:.4f} [{hc_ci[0]:.4f}, {hc_ci[1]:.4f}]")
-    log(f"  Pathological mode = {pa_mode:.4f} [{pa_ci[0]:.4f}, {pa_ci[1]:.4f}]")
+    log(f"  PE mode = {pa_mode:.4f} [{pa_ci[0]:.4f}, {pa_ci[1]:.4f}]")
     log(f"  1/e = {ONE_OVER_E:.4f}, delta(healthy) = {hc_mode - ONE_OVER_E:+.4f}")
 
     u_stat, p_val = stats.mannwhitneyu(hc["CDC_median"], pa["CDC_median"], alternative="two-sided")
@@ -30,7 +35,7 @@ def run(log=print):
     t_hc, p_hc = stats.ttest_1samp(hc["CDC_median"], ONE_OVER_E)
     t_pa, p_pa = stats.ttest_1samp(pa["CDC_median"], ONE_OVER_E)
     log(f"  Healthy vs 1/e: t={t_hc:.2f}, p={p_hc:.4e} {stars(p_hc)}")
-    log(f"  Pathological vs 1/e: t={t_pa:.2f}, p={p_pa:.4e} {stars(p_pa)}")
+    log(f"  PE vs 1/e: t={t_pa:.2f}, p={p_pa:.4e} {stars(p_pa)}")
 
     results["ludb"] = dict(
         subjects=ludb_subj, n_healthy=len(hc), n_path=len(pa),
@@ -39,7 +44,7 @@ def run(log=print):
 
     # --- QTDB ---
     log("\n  Loading QTDB...")
-    qtdb = apply_quality_filters(load_beats("qtdb_beats.csv"), log=log)
+    qtdb = apply_quality_filters(load_beats("qtdb_beats.csv"), reject_beats=False, log=log)
     qtdb_subj = subject_level_aggregate(qtdb)
 
     groups = {}

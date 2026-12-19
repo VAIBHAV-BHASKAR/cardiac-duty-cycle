@@ -1,7 +1,4 @@
-"""SI Figure 3 (v1.3): Systole & RR interval across the lifespan.
-
-(Was SI Fig 2 in manuscript v1.0; renumbered to SI Fig 3 in v1.3.)
-"""
+"""ESM Figure S3: the two measured intervals, RT and RR, across age."""
 
 import numpy as np
 from scipy import stats
@@ -9,7 +6,7 @@ from scipy import stats
 from ..config import C_HC, C_NPE, C_PE
 from ._helpers import save_fig, new_figure
 
-# v1.3 group taxonomy
+# Group taxonomy
 GROUPS = [
     ("HC",  C_HC,  "Healthy controls"),
     ("NPE", C_NPE, "Patients (non-pathological ECG)"),
@@ -18,13 +15,12 @@ GROUPS = [
 
 
 def plot(pooled, log=print):
-    log("  Plotting SI Fig 3 — Systole & RR across lifespan...")
+    log("  Plotting SI Fig 3 — RT and RR across age...")
     fig, axes = new_figure(1, 2, figsize=(7.2, 3.5))
 
-    # v1.3 SI Fig 3 caption: "Mechanical systole duration (ms, R-peak to T-end)"
-    # (Main-text Results dropped the "Mechanical" qualifier; SI caption kept it.)
+    # Figure S3a: measured R-peak to T-wave end interval (RT)
     for panel_idx, (y_col, y_label, title) in enumerate([
-        ("RT_ms", "Mechanical systole duration (ms)", "(a) Systole duration"),
+        ("RT_ms", "RT interval (ms)", "(a) RT interval"),
         ("RR_ms", "RR interval (ms)", "(b) RR interval"),
     ]):
         ax = axes[panel_idx]

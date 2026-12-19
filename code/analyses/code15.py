@@ -1,4 +1,9 @@
-"""Analysis 5: CODE-15% standalone."""
+"""Analysis 5: CODE-15% standalone.
+
+Note on naming: CODE-15% subjects classified as 'normal_ecg' map to NPE
+(non-pathological ECG) at the manuscript level, NOT to HC, because they
+are tele-ECG referrals rather than screened-healthy volunteers.
+"""
 
 from scipy import stats
 
@@ -8,24 +13,26 @@ from ..config import ONE_OVER_E
 
 def run(log=print):
     log("  Loading CODE-15% beats...")
-    beats = apply_quality_filters(load_beats("code15_beats.csv"), log=log)
+    # Distribution cohort (Table 1, Figure S8): lowest exam_id per patient (the
+    # exported exam), 0.2 < CDC < 0.6 and >= 1 valid beat -> N = 227,243.
+    beats = apply_quality_filters(load_beats("code15_beats.csv"), min_beats=1, log=log)
     subj = subject_level_aggregate(beats)
 
-    cn = subj[subj["group"] == "healthy"]
-    pa = subj[subj["group"] == "pathological"]
-    log(f"  Clinically Normal: n={len(cn)}")
-    log(f"  Pathological: n={len(pa)}")
+    npe = subj[subj["group"] == "healthy"]            # CODE-15% normal_ecg => NPE
+    pe  = subj[subj["group"] == "pathological"]
+    log(f"  NPE (non-pathological ECG): n={len(npe)}")
+    log(f"  PE  (pathological ECG findings): n={len(pe)}")
 
-    cn_mode, cn_ci = bootstrap_mode(cn["CDC_median"].values)
-    pa_mode, pa_ci = bootstrap_mode(pa["CDC_median"].values)
-    log(f"  CN mode = {cn_mode:.4f} [{cn_ci[0]:.4f}, {cn_ci[1]:.4f}]")
-    log(f"  Pathological mode = {pa_mode:.4f} [{pa_ci[0]:.4f}, {pa_ci[1]:.4f}]")
+    npe_mode, npe_ci = bootstrap_mode(npe["CDC_median"].values)
+    pe_mode,  pe_ci  = bootstrap_mode(pe["CDC_median"].values)
+    log(f"  NPE mode = {npe_mode:.4f} [{npe_ci[0]:.4f}, {npe_ci[1]:.4f}]")
+    log(f"  PE  mode = {pe_mode:.4f} [{pe_ci[0]:.4f}, {pe_ci[1]:.4f}]")
     log(f"  1/e = {ONE_OVER_E:.4f}")
 
-    u, p = stats.mannwhitneyu(cn["CDC_median"], pa["CDC_median"], alternative="two-sided")
+    u, p = stats.mannwhitneyu(npe["CDC_median"], pe["CDC_median"], alternative="two-sided")
     log(f"  Wilcoxon: U={u:.0f}, p={p:.2e}")
 
-    for label, data in [("CN", cn), ("Pathological", pa)]:
+    for label, data in [("NPE", npe), ("PE", pe)]:
         valid = data.dropna(subset=["age"])
         if len(valid) > 20:
             slope, _, r, p_age, _ = stats.linregress(valid["age"], valid["CDC_median"])

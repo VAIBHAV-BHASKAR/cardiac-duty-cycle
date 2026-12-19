@@ -1,6 +1,4 @@
-"""SI Figure 4 (v1.3): Kaplan-Meier survival curves.
-
-(Was SI Fig 7 in manuscript v1.0; renumbered to SI Fig 4 in v1.3.)
+"""ESM Figure S4: Kaplan-Meier survival by global third of |CDC - 1/e| (CODE-15% mortality cohort).
 
 Matches MATLAB plot_SI_Fig4.m: taller figure, manual panel positions,
 larger fonts, wider y-range, legend boxes on, KM line width 2.0.

@@ -15,7 +15,7 @@ from .config import (
     DATA_DIR, EXPECTED_MD5, ONE_OVER_E,
     RR_MIN, RR_MAX, RT_MIN, RT_MAX, CDC_MIN, CDC_MAX,
     MIN_BEATS_PER_SUBJECT,
-    ZENODO_BASE_URL, ZENODO_CSVS,
+    ZENODO_API_URL, ZENODO_CSVS,
 )
 
 
@@ -50,33 +50,67 @@ def verify_data_integrity(log=print):
     return all_ok
 
 
-def download_missing_csvs(log=print):
-    """Download large CSVs from Zenodo if missing locally."""
+def _latest_zenodo_files(log=print):
+    """Resolve the concept record to the latest version and map file name -> download URL."""
+    import json
     import urllib.request
 
-    missing = [f for f in ZENODO_CSVS if not (DATA_DIR / f).exists()]
+    req = urllib.request.Request(ZENODO_API_URL, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as resp:   # follows the redirect to the latest version
+        record = json.load(resp)
+    version = record.get("metadata", {}).get("version", "?")
+    log(f"  Zenodo record {record.get('id')} (version {version})")
+    links = {}
+    for f in record.get("files", []):
+        url = f.get("links", {}).get("self") or f.get("links", {}).get("content")
+        if url:
+            links[f["key"]] = url
+    return links
+
+
+def download_missing_csvs(log=print):
+    """Download missing baseline CSVs from the latest Zenodo version, then check MD5."""
+    import shutil
+    import urllib.request
+
+    missing = sorted(f for f in ZENODO_CSVS if not (DATA_DIR / f).exists())
     if not missing:
         log("  All Zenodo CSVs already present.")
         return True
 
     log(f"  {len(missing)} file(s) missing — downloading from Zenodo...")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        links = _latest_zenodo_files(log=log)
+    except Exception as e:
+        log(f"    FAILED to query {ZENODO_API_URL}: {e}")
+        return False
 
+    ok = True
     for fname in missing:
-        url = f"{ZENODO_BASE_URL}/{fname}?download=1"
+        url = links.get(fname)
+        if url is None:
+            log(f"    FAILED: {fname} is not listed in the latest Zenodo record")
+            ok = False
+            continue
         dest = DATA_DIR / fname
+        tmp = dest.with_name(dest.name + ".part")
         log(f"    Downloading {fname}...")
         try:
-            urllib.request.urlretrieve(url, dest)
-            actual_md5 = md5_file(dest)
-            if actual_md5 != EXPECTED_MD5[fname]:
+            with urllib.request.urlopen(url, timeout=120) as resp, open(tmp, "wb") as out:
+                shutil.copyfileobj(resp, out, length=1 << 20)
+            tmp.replace(dest)
+            if md5_file(dest) != EXPECTED_MD5[fname]:
                 log(f"    WARNING: MD5 mismatch for {fname}")
+                ok = False
             else:
-                log(f"    OK ({dest.stat().st_size / 1e6:.1f} MB)")
+                log(f"    OK ({dest.stat().st_size / 1e6:.1f} MB, MD5 verified)")
         except Exception as e:
             log(f"    FAILED: {e}")
-            return False
-    return True
+            if tmp.exists():
+                tmp.unlink()
+            ok = False
+    return ok
 
 
 # ------------------------------------------------------------------
@@ -100,8 +134,20 @@ def load_beats(filename):
 # Quality filtering (replicates apply_quality_filters.m)
 # ------------------------------------------------------------------
 
-def apply_quality_filters(df, *, verbose=True, log=print):
+def apply_quality_filters(df, *, cdc_min=CDC_MIN, cdc_max=CDC_MAX,
+                          min_beats=MIN_BEATS_PER_SUBJECT, reject_beats=True,
+                          verbose=True, log=print):
     """Apply beat-level and subject-level quality filters.
+
+    Defaults reproduce the cross-sectional bounds of Table 1
+    (0.3 < RR < 3.0 s, 0.15 < RT < 0.60 s, RT < RR, 0.2 < CDC < 0.6, >= 2 beats).
+
+    cdc_min, cdc_max : ratio bounds (0, 1 in the mortality pipeline).
+    min_beats        : minimum valid beats per subject (1 for the CODE-15%
+                       distribution and mortality cohorts).
+    reject_beats     : False for Tier-1 manual annotations (LUDB, QTDB), which
+                       undergo no post-hoc beat rejection; RR, RT and CDC are
+                       still computed for every exported beat.
 
     Returns a filtered DataFrame with added RR, RT, CDC, HR columns.
     """
@@ -110,18 +156,24 @@ def apply_quality_filters(df, *, verbose=True, log=print):
     rt = (df["t_end_sample"].values - df["r_sample"].values) / fs
     cdc = rt / rr
 
-    mask = (
-        (rr > 0) & (rt > 0) & (rt < rr)
-        & (rr > RR_MIN) & (rr < RR_MAX)
-        & (rt > RT_MIN) & (rt < RT_MAX)
-        & (cdc > CDC_MIN) & (cdc < CDC_MAX)
-    )
+    if reject_beats:
+        mask = (
+            (rr > 0) & (rt > 0) & (rt < rr)
+            & (rr > RR_MIN) & (rr < RR_MAX)
+            & (rt > RT_MIN) & (rt < RT_MAX)
+            & (cdc > cdc_min) & (cdc < cdc_max)
+        )
+    else:
+        mask = np.isfinite(cdc)
 
     n_total = len(df)
     n_valid = int(mask.sum())
 
     if verbose:
-        log(f"  Quality filter: {n_valid}/{n_total} beats pass ({100 * n_valid / n_total:.1f}%)")
+        rule = "no post-hoc rejection (Tier-1 manual)" if not reject_beats else \
+            f"{cdc_min:g} < CDC < {cdc_max:g}"
+        log(f"  Quality filter [{rule}]: {n_valid}/{n_total} beats pass "
+            f"({100 * n_valid / n_total:.1f}%)")
 
     out = df[mask].copy()
     out["RR"] = rr[mask]
@@ -130,12 +182,12 @@ def apply_quality_filters(df, *, verbose=True, log=print):
     out["HR"] = 60.0 / rr[mask]
 
     # Subject-level filter
-    if MIN_BEATS_PER_SUBJECT > 0 and "unique_subject_id" in out.columns:
+    if min_beats > 0 and "unique_subject_id" in out.columns:
         counts = out.groupby("unique_subject_id").size()
-        valid_subj = counts[counts >= MIN_BEATS_PER_SUBJECT].index
+        valid_subj = counts[counts >= min_beats].index
         n_excl = len(counts) - len(valid_subj)
         if verbose and n_excl > 0:
-            log(f"    Subjects with <{MIN_BEATS_PER_SUBJECT} valid beats: "
+            log(f"    Subjects with <{min_beats} valid beats: "
                 f"{n_excl}/{len(counts)} excluded")
         out = out[out["unique_subject_id"].isin(valid_subj)]
 
@@ -164,7 +216,10 @@ def subject_level_aggregate(df):
     agg["CDC_dev"] = np.abs(agg["DCDC"])
     agg["RT_ms"] = agg["RT_median"] * 1000
     agg["RR_ms"] = agg["RR_median"] * 1000
-    agg["diastole_ms"] = (agg["RR_median"] - agg["RT_median"]) * 1000
+    # Estimated electrical diastole = RR(1 - CDC) from the subject medians
+    # (Methods 4(b)); not RR_median - RT_median, since the median of the
+    # ratio is taken separately from the medians of RT and RR.
+    agg["diastole_ms"] = agg["RR_median"] * (1 - agg["CDC_median"]) * 1000
     return agg
 
 

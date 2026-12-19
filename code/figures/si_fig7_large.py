@@ -1,6 +1,4 @@
-"""SI Figure 7 (v1.3): Large-scale CDC distributions (4 databases).
-
-(Was SI Fig 5 in manuscript v1.0; renumbered to SI Fig 7 in v1.3.)
+"""ESM Figure S7: CDC distributions in Fantasia, Autonomic Aging, PTB and PTB-XL.
 
 Note: The PTB-XL panel shows NPE vs PE; the others (Fantasia, AA) show only
 healthy controls. PTB shows healthy vs pathological.

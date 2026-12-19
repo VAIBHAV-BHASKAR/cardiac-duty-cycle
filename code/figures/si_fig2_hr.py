@@ -1,101 +1,114 @@
-"""SI Figure 2 (v1.3): CDC vs heart rate + hidden mortality risk.
+"""ESM Figure S2: CDC versus resting heart rate, and mortality within heart-rate strata.
 
-(Was SI Fig 1 in manuscript v1.0; renumbered to SI Fig 2 in v1.3.)
-
-Matches MATLAB plot_SI_Fig2.m: title updated to "4 databases", HR rounded.
+(a) Healthy controls (n = 1,177, four databases).  OLS regression of CDC on
+    heart rate (CDC ~ HR); the fitted line crosses CDC = 1/e at the empirical
+    operating heart rate (manuscript: 66.3 bpm, 95% bootstrap CI 65.8-66.7).
+    Blue circles are mean CDC in 5-bpm bins (45-100 bpm, >= 10 participants).
+(b) CODE-15% patients whose ECG was read as non-pathological (mortality
+    cohort, n = 91,672): mortality by third of |CDC - 1/e| within 5-bpm
+    heart-rate strata between 60 and 80 bpm with >= 20 deaths per third.
 """
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
+from ..analyses.cdc_vs_hr import bootstrap_crossing
+from ..analyses.mortality import cmh_test
 from ..config import C_HC, C_T1, C_T2, C_T3, ONE_OVER_E
 from ._helpers import save_fig, new_figure
 
 
 def plot(pooled, merged, log=print):
     log("  Plotting SI Fig 2 — CDC vs HR...")
-    fig, axes = new_figure(1, 2, figsize=(7.2, 3.5))
+    fig, axes = new_figure(1, 2, figsize=(7.6, 3.6))
 
-    # Panel a: Healthy CDC-HR regression
+    # Panel a: CDC ~ HR in healthy controls
     ax = axes[0]
-    healthy = pooled[pooled["hgroup"] == "HC"].dropna(
-        subset=["HR_median", "CDC_median"])
-    ax.scatter(healthy["CDC_median"], healthy["HR_median"], s=2, alpha=0.15,
-               color=C_HC, rasterized=True)
+    hc = pooled[pooled["hgroup"] == "HC"].dropna(subset=["HR_median", "CDC_median"])
+    hr, cdc = hc["HR_median"].values, hc["CDC_median"].values
+    ax.scatter(hr, cdc, s=2, alpha=0.25, color="#999999", rasterized=True)
 
-    slope, intercept, r, p, se = stats.linregress(
-        healthy["CDC_median"], healthy["HR_median"])
-    x_line = np.linspace(0.25, 0.55, 100)
-    ax.plot(x_line, slope * x_line + intercept, color=C_HC, linewidth=2)
+    edges = np.arange(45, 101, 5)
+    bins = pd.cut(hc["HR_median"], edges)
+    g = hc.groupby(bins, observed=True)["CDC_median"]
+    stat = pd.DataFrame({"mean": g.mean(), "sd": g.std(), "n": g.size()})
+    stat = stat[stat["n"] >= 10]
+    mids = np.array([iv.mid for iv in stat.index])
+    ci = 1.96 * stat["sd"] / np.sqrt(stat["n"])
+    ax.errorbar(mids, stat["mean"], yerr=ci, fmt="o", color=C_HC, markersize=3.5,
+                capsize=2, linewidth=0.8, label="5-bpm bin mean (95% CI)")
 
-    predicted_hr = slope * ONE_OVER_E + intercept
-    ax.axvline(ONE_OVER_E, color="gray", linestyle="--", linewidth=0.7)
-    ax.plot(ONE_OVER_E, predicted_hr, "ko", markersize=6, zorder=5)
-    ax.annotate(f"1/$e$ → HR = {predicted_hr:.0f} bpm",
-                xy=(ONE_OVER_E, predicted_hr),
-                xytext=(0.42, predicted_hr + 15), fontsize=7,
-                arrowprops=dict(arrowstyle="->", color="black", lw=0.8))
+    slope, intercept, r, p, se = stats.linregress(hr, cdc)
+    x_line = np.linspace(40, 110, 100)
+    ax.plot(x_line, intercept + slope * x_line, color="#9ecae1", linewidth=2,
+            label=f"OLS, $R^2$ = {r ** 2:.3f}")
+    hr_star = (ONE_OVER_E - intercept) / slope
+    lo, hi = bootstrap_crossing(hr, cdc)
+    ax.axhline(ONE_OVER_E, color="black", linestyle="--", linewidth=0.8, label="1/$e$")
+    ax.plot(hr_star, ONE_OVER_E, marker="*", color="red", markersize=11, zorder=5,
+            label=f"{hr_star:.1f} bpm [{lo:.1f}, {hi:.1f}]")
+    log(f"    CDC = 1/e at {hr_star:.1f} bpm (95% bootstrap CI {lo:.1f}–{hi:.1f})")
 
-    ax.set_xlabel("Median CDC (RT/RR)", fontsize=9)
-    ax.set_ylabel("Heart rate (bpm)", fontsize=9)
-    ax.set_title("(a) 1/$e$ predicts healthy resting HR (4 databases)",
+    ax.set_xlabel("Resting heart rate (bpm)", fontsize=9)
+    ax.set_ylabel("CDC (RT/RR)", fontsize=9)
+    ax.set_title(f"(a) Healthy controls from 4 databases (n = {len(hc):,})",
                  fontsize=9, fontweight="bold", loc="left")
-    ax.text(0.45, 50, f"R = {r:.3f}\np < {max(p, 1e-300):.0e}",
-            fontsize=7, color="#555")
+    ax.set_xlim(40, 110)
+    ax.legend(fontsize=6, loc="upper left")
     ax.tick_params(labelsize=8)
 
-    # Panel b: Hidden risk in NPE by HR stratum  (was "CN" in v1.0)
+    # Panel b: mortality by third of |CDC - 1/e| within 5-bpm HR strata (NPE)
     ax = axes[1]
-    npe = merged[merged["group"] == "healthy"].copy()
-    npe["HR_bin"] = pd.cut(npe["HR_median"], bins=np.arange(40, 110, 10))
+    npe = merged[merged["normal_ecg"]].copy()
+    npe["HR_median"] = 60.0 / npe["RR_median"]
+    npe["HR_bin"] = np.floor(npe["HR_median"] / 5) * 5
+    # Thirds of |CDC - 1/e| use cut-offs from the whole NPE cohort, so the same
+    # deviation thresholds apply in every heart-rate stratum.
+    q1, q2 = np.quantile(npe["CDC_dev"], [1 / 3, 2 / 3], method="hazen")
+    npe["third"] = np.where(npe["CDC_dev"] <= q1, 0, np.where(npe["CDC_dev"] <= q2, 1, 2))
+    thirds = [("Nearest third to 1/$e$", C_T1), ("Middle third", C_T2), ("Farthest third", C_T3)]
 
-    bar_data = []
-    for hr_bin in sorted(npe["HR_bin"].dropna().unique()):
-        d = npe[npe["HR_bin"] == hr_bin]
-        if len(d) < 100:
+    shown, tables = [], []
+    for lo_bpm in range(60, 80, 5):
+        d = npe[npe["HR_bin"] == lo_bpm]
+        if len(d) == 0:
             continue
-        cuts = d["CDC_dev"].quantile([1 / 3, 2 / 3]).values
-        for tname, mask, color in [
-            ("Near 1/$e$", d["CDC_dev"] <= cuts[0], C_T1),
-            ("Moderate", (d["CDC_dev"] > cuts[0]) & (d["CDC_dev"] <= cuts[1]), C_T2),
-            ("Far from 1/$e$", d["CDC_dev"] > cuts[1], C_T3),
-        ]:
-            t = d[mask]
-            if t["death"].sum() >= 5:
-                bar_data.append(dict(
-                    hr_bin=str(hr_bin), tertile=tname,
-                    mort=100 * t["death"].mean(),
-                    se=100 * np.sqrt(t["death"].mean() *
-                                     (1 - t["death"].mean()) / len(t)),
-                    color=color))
+        deaths = d.groupby("third")["death"].sum().reindex([0, 1, 2], fill_value=0)
+        if (deaths < 20).any():
+            continue
+        shown.append((lo_bpm, d))
+        far, near = d[d["third"] == 2]["death"], d[d["third"] == 0]["death"]
+        tables.append(np.array([[far.sum(), len(far) - far.sum()],
+                                [near.sum(), len(near) - near.sum()]], dtype=float))
 
-    if bar_data:
-        bd = pd.DataFrame(bar_data)
-        hr_bins = bd["hr_bin"].unique()
-        x = np.arange(len(hr_bins))
-        width = 0.25
-        for i, (tert, color) in enumerate([
-            ("Near 1/$e$", C_T1), ("Moderate", C_T2),
-            ("Far from 1/$e$", C_T3),
-        ]):
-            vals, errs = [], []
-            for hb in hr_bins:
-                row = bd[(bd["hr_bin"] == hb) & (bd["tertile"] == tert)]
-                vals.append(row["mort"].values[0] if len(row) > 0 else 0)
-                errs.append(row["se"].values[0] if len(row) > 0 else 0)
-            ax.bar(x + i * width, vals, width, yerr=errs, label=tert,
-                   color=color, capsize=2, edgecolor="white", linewidth=0.5,
-                   error_kw={"linewidth": 0.8})
-        ax.set_xticks(x + width)
-        ax.set_xticklabels([str(hb) for hb in hr_bins], fontsize=6,
-                           rotation=45)
+    width = 0.25
+    for i, (label, color) in enumerate(thirds):
+        vals, errs = [], []
+        for _, d in shown:
+            t = d[d["third"] == i]["death"]
+            pr = t.mean()
+            vals.append(100 * pr)
+            errs.append(100 * 1.96 * np.sqrt(pr * (1 - pr) / len(t)))
+        ax.bar(np.arange(len(shown)) + i * width, vals, width, yerr=errs, label=label,
+               color=color, capsize=2, edgecolor="white", linewidth=0.5,
+               error_kw={"linewidth": 0.8})
+    for j, (lo_bpm, d) in enumerate(shown):
+        m = d.groupby("third")["death"].mean()
+        ax.text(j + width, 100 * m[2] * 1.12 + 0.2, f"{m[2] / m[0]:.1f}×", ha="center",
+                fontsize=6.5, color=C_T3)
+    if tables:
+        _, p_cmh = cmh_test(tables)
+        ax.text(0.98, 0.95, "CMH p < 0.001" if p_cmh < 1e-3 else f"CMH p = {p_cmh:.3f}",
+                transform=ax.transAxes, ha="right", va="top", fontsize=7)
 
-    ax.set_xlabel("Heart rate stratum (bpm)", fontsize=9)
+    ax.set_xticks(np.arange(len(shown)) + width)
+    ax.set_xticklabels([f"{lo}–{lo + 5}" for lo, _ in shown], fontsize=7)
+    ax.set_xlabel("Resting heart rate stratum (bpm)", fontsize=9)
     ax.set_ylabel("All-cause mortality (%)", fontsize=9)
-    ax.set_title("(b) CDC risk beyond HR screening (NPE)", fontsize=9,
+    ax.set_title(f"(b) Non-pathological ECG, CODE-15% (n = {len(npe):,})", fontsize=9,
                  fontweight="bold", loc="left")
-    ax.legend(fontsize=6)
+    ax.legend(fontsize=6, loc="upper left")
     ax.tick_params(labelsize=8)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)

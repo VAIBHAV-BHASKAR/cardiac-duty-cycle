@@ -1,77 +1,115 @@
-"""Analysis 6: Age-stratified mortality (CODE-15%)."""
+"""Analysis 6: Age-stratified mortality (CODE-15%).
+
+Mortality cohort as in Table 1 and Methods 4(a)-(b):
+  - one exam per patient, the lowest exam_id (the exam exported in code15_beats.csv)
+  - beat bounds 0.3 < RR < 3.0 s, 0.15 < RT < 0.60 s, RT < RR and the relaxed
+    ratio bounds 0 < CDC < 1, so extreme duty cycles are not truncated
+  - >= 1 valid beat (229,734 patients) and positive follow-up, timey > 0
+    -> N = 214,176 patients, 7,158 deaths (91,672 NPE, 122,504 PE)
+
+Figure 2a groups the 210,719 adults (>= 18 y; 7,142 deaths) into age bands
+18-39, 40-49, ..., 70-79, 80+ and splits each band into thirds of |CDC - 1/e|.
+"""
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from ..data_loader import load_beats, apply_quality_filters, subject_level_aggregate
-from ..config import DATA_DIR, ONE_OVER_E
+from ..config import DATA_DIR, ONE_OVER_E, CDC_MIN_MORTALITY, CDC_MAX_MORTALITY
+
+FLAGS = ["1dAVb", "RBBB", "LBBB", "SB", "ST", "AF"]
+AGE_BANDS = [("18-39", 18, 39), ("40-49", 40, 49), ("50-59", 50, 59),
+             ("60-69", 60, 69), ("70-79", 70, 79), ("80+", 80, 200)]
+
+
+def build_mortality_cohort(log=print):
+    """Return one row per patient with median RR/RT/CDC merged with outcome data."""
+    log("  Loading CODE-15% beats with the mortality bounds (0 < CDC < 1, >= 1 beat)...")
+    beats = apply_quality_filters(load_beats("code15_beats.csv"),
+                                  cdc_min=CDC_MIN_MORTALITY, cdc_max=CDC_MAX_MORTALITY,
+                                  min_beats=1, log=log)
+    subj = subject_level_aggregate(beats)
+    exam_of = beats.groupby("unique_subject_id")["recording_id"].first()
+    subj["exam_id"] = subj["unique_subject_id"].map(exam_of).astype("int64")
+    subj["patient_id"] = pd.to_numeric(subj["record_id"], errors="coerce").astype("int64")
+    log(f"    Patients with >= 1 valid beat: {len(subj):,}")
+
+    exams = pd.read_csv(DATA_DIR / "code15_exams.csv", low_memory=False)
+    first = exams.sort_values(["patient_id", "exam_id"]).drop_duplicates("patient_id", keep="first")
+    cols = ["patient_id", "exam_id", "death", "timey", "is_male", "normal_ecg"] + FLAGS
+    merged = subj.merge(first[cols], on="patient_id", how="inner", suffixes=("_exported", ""))
+    same = (merged["exam_id_exported"] == merged["exam_id"]).mean()
+    log(f"    Exported exam is the patient's lowest exam_id for {100 * same:.2f}% of patients")
+    merged = merged.drop(columns=["exam_id_exported"])
+
+    merged = merged[merged["timey"] > 0].copy()
+    merged["death"] = merged["death"].astype(bool).astype(int)
+    merged["is_male"] = merged["is_male"].astype(bool).astype(int)
+    merged["normal_ecg"] = merged["normal_ecg"].astype(bool)
+    merged["CDC_dev"] = np.abs(merged["CDC_median"] - ONE_OVER_E)
+    log(f"    Mortality cohort (timey > 0): N = {len(merged):,}, deaths = {int(merged['death'].sum()):,}, "
+        f"NPE = {int(merged['normal_ecg'].sum()):,}, PE = {int((~merged['normal_ecg']).sum()):,}")
+    log(f"    Median follow-up {merged['timey'].median():.2f} y "
+        f"(IQR {merged['timey'].quantile(.75) - merged['timey'].quantile(.25):.2f} y)")
+    return merged
+
+
+def assign_age_band(age):
+    """Label each age with its band; bands are half-open [lo, next lo)."""
+    out = pd.Series(pd.NA, index=age.index, dtype="object")
+    for label, lo, hi in AGE_BANDS:
+        out[(age >= lo) & (age < hi + 1)] = label
+    return out
+
+
+def tertiles_within(values):
+    """0, 1, 2 = nearest, middle, farthest third (rank-based, ties broken by order)."""
+    return pd.qcut(values.rank(method="first"), 3, labels=False)
+
+
+def cmh_test(tables):
+    """Cochran-Mantel-Haenszel chi-square (1 df, no continuity correction) for 2x2xK tables."""
+    num, var = 0.0, 0.0
+    for t in tables:
+        a, b, c, d = t[0, 0], t[0, 1], t[1, 0], t[1, 1]
+        n = a + b + c + d
+        num += a - (a + b) * (a + c) / n
+        var += (a + b) * (c + d) * (a + c) * (b + d) / (n ** 2 * (n - 1))
+    chi2 = num ** 2 / var
+    return chi2, float(stats.chi2.sf(chi2, 1))
 
 
 def run(code15_subj=None, log=print):
-    if code15_subj is None:
-        log("  Loading CODE-15% beats...")
-        beats = apply_quality_filters(load_beats("code15_beats.csv"), log=log)
-        code15_subj = subject_level_aggregate(beats)
+    # code15_subj is accepted for backward compatibility but not used: the
+    # mortality analysis has its own cohort definition (see module docstring).
+    merged = build_mortality_cohort(log=log)
 
-    log("  Loading CODE-15% exams...")
-    exams = pd.read_csv(DATA_DIR / "code15_exams.csv", low_memory=False)
-    exams["patient_id"] = pd.to_numeric(exams["patient_id"], errors="coerce").astype("Int64")
-    exams_first = exams.sort_values("exam_id").groupby("patient_id").first().reset_index()
+    adults = merged[merged["age"] >= 18].copy()
+    adults["age_band"] = assign_age_band(adults["age"])
+    adults["tertile"] = adults.groupby("age_band")["CDC_dev"].transform(tertiles_within)
+    log(f"\n  Adults (>= 18 y): N = {len(adults):,}, deaths = {int(adults['death'].sum()):,}")
 
-    subj = code15_subj.copy()
-    subj["patient_id"] = pd.to_numeric(subj["record_id"], errors="coerce").astype("Int64")
+    log(f"\n  {'Age band':<9} {'N':>7} {'Near %':>8} {'Mid %':>8} {'Far %':>8} {'Far/Near':>9}")
+    log(f"  {'-' * 54}")
+    band_results, tables = {}, []
+    for label, _, _ in AGE_BANDS:
+        s = adults[adults["age_band"] == label]
+        m = [100 * s.loc[s["tertile"] == k, "death"].mean() for k in (0, 1, 2)]
+        n = [int((s["tertile"] == k).sum()) for k in (0, 1, 2)]
+        fold = m[2] / m[0] if m[0] > 0 else np.nan
+        log(f"  {label:<9} {len(s):>7,} {m[0]:>8.2f} {m[1]:>8.2f} {m[2]:>8.2f} {fold:>8.1f}x")
+        band_results[label] = dict(n=len(s), mort_t1=m[0], mort_t2=m[1], mort_t3=m[2],
+                                   n_t1=n[0], n_t2=n[1], n_t3=n[2], fold=fold)
+        far = s[s["tertile"] == 2]["death"]
+        near = s[s["tertile"] == 0]["death"]
+        tables.append(np.array([[far.sum(), len(far) - far.sum()],
+                                [near.sum(), len(near) - near.sum()]], dtype=float))
 
-    merged = subj.merge(
-        exams_first[["patient_id", "death", "timey", "age", "is_male"]],
-        on="patient_id", how="inner", suffixes=("", "_exam"),
-    )
-    merged["death"] = pd.to_numeric(merged["death"], errors="coerce")
-    merged["timey"] = pd.to_numeric(merged["timey"], errors="coerce")
-    merged = merged.dropna(subset=["death", "timey", "CDC_median"])
+    near_all = 100 * adults.loc[adults["tertile"] == 0, "death"].mean()
+    far_all = 100 * adults.loc[adults["tertile"] == 2, "death"].mean()
+    chi2, p = cmh_test(tables)
+    log(f"\n  Pooled mortality: nearest third {near_all:.2f}%, farthest third {far_all:.2f}% "
+        f"(CMH chi2 = {chi2:.1f}, p = {p:.1e})")
 
-    log(f"  Merged: {len(merged)} patients with mortality data")
-
-    merged["cdc_dev"] = np.abs(merged["CDC_median"] - ONE_OVER_E)
-    merged["age_decade"] = (merged["age"] // 10).astype(int) * 10
-
-    log(f"\n  {'Decade':<8} {'N':>6} {'T1_mort%':>10} {'T2_mort%':>10} {'T3_mort%':>10} {'Fold(T3/T1)':>12}")
-    log(f"  {'-' * 60}")
-
-    decade_results = {}
-    overall_t1_deaths, overall_t1_n = 0, 0
-    overall_t3_deaths, overall_t3_n = 0, 0
-
-    for decade in sorted(merged["age_decade"].unique()):
-        stratum = merged[merged["age_decade"] == decade]
-        if len(stratum) < 30:
-            continue
-
-        t1_cut = stratum["cdc_dev"].quantile(1 / 3)
-        t2_cut = stratum["cdc_dev"].quantile(2 / 3)
-
-        t1 = stratum[stratum["cdc_dev"] <= t1_cut]
-        t2 = stratum[(stratum["cdc_dev"] > t1_cut) & (stratum["cdc_dev"] <= t2_cut)]
-        t3 = stratum[stratum["cdc_dev"] > t2_cut]
-
-        m1 = t1["death"].mean() * 100 if len(t1) > 0 else np.nan
-        m2 = t2["death"].mean() * 100 if len(t2) > 0 else np.nan
-        m3 = t3["death"].mean() * 100 if len(t3) > 0 else np.nan
-        fold = m3 / m1 if m1 > 0 else np.nan
-
-        overall_t1_deaths += t1["death"].sum()
-        overall_t1_n += len(t1)
-        overall_t3_deaths += t3["death"].sum()
-        overall_t3_n += len(t3)
-
-        log(f"  {int(decade):<8} {len(stratum):>6} {m1:>10.1f} {m2:>10.1f} {m3:>10.1f} {fold:>12.2f}x")
-
-        decade_results[int(decade)] = dict(
-            n=len(stratum), mort_t1=m1, mort_t2=m2, mort_t3=m3,
-            n_t1=len(t1), n_t2=len(t2), n_t3=len(t3), fold=fold,
-        )
-
-    if overall_t1_n > 0 and overall_t3_n > 0:
-        overall_fold = (overall_t3_deaths / overall_t3_n) / (overall_t1_deaths / overall_t1_n)
-        log(f"\n  Overall T3/T1 mortality fold-change: {overall_fold:.2f}x")
-
-    return merged, decade_results
+    return merged, band_results

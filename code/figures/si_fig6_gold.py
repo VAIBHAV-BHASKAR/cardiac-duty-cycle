@@ -1,6 +1,4 @@
-"""SI Figure 6 (v1.3): Gold-standard CDC distributions (LUDB + QTDB).
-
-(Was SI Fig 4 in manuscript v1.0; renumbered to SI Fig 6 in v1.3.)
+"""ESM Figure S6: CDC distributions in the Tier-1 manual databases (LUDB, QTDB).
 """
 
 import numpy as np
@@ -20,10 +18,10 @@ def plot(log=print):
         ("qtdb_beats.csv", "QTDB — Full manual annotation"),
     ]):
         ax = axes[ax_idx]
-        df = apply_quality_filters(load_beats(fname), verbose=False)
+        # Tier-1 manual annotations: no post-hoc beat rejection (Table 1)
+        df = apply_quality_filters(load_beats(fname), reject_beats=False, verbose=False)
         subj = subject_level_aggregate(df)
 
-        # Note: 'pathological' = "Patients (pathological ECG findings)" in v1.3
         color_map = {"healthy": C_HC, "pathological": C_PE, "sudden_death": C_SD}
         label_map = {
             "healthy": "Healthy controls",

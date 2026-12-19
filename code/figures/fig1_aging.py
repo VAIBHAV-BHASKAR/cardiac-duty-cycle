@@ -1,7 +1,8 @@
 """Figure 1: CDC aging trajectories (2 panels).
 
-Matches MATLAB plot_Fig1.m (commit 58e9817): 2x scale strategy for Nature
-Aging print, multi-line legends, hardcoded panel positions.
+Matches MATLAB plot_Fig1.m (commit 58e9817): 2x scale strategy for
+publication figures, multi-line legends, hardcoded panel positions.
+Panel (b) is estimated electrical diastole, RR(1 - CDC), from subject medians.
 """
 
 import numpy as np
@@ -10,19 +11,20 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from scipy import stats
 
-from ..config import C_HC, C_CN, C_PATH, FIGURES_DIR
+from ..config import C_HC, C_NPE, C_PE, FIGURES_DIR
 from ..data_loader import bootstrap_mode
 from ._helpers import save_fig
 
 
+# Group taxonomy: HC / NPE / PE
 GROUPS = [
-    ("HealthyControl", C_HC, "Healthy control"),
-    ("ClinicallyNormal", C_CN, "Clinically normal"),
-    ("Pathological", C_PATH, "Pathological"),
+    ("HC",  C_HC,  "Healthy controls"),
+    ("NPE", C_NPE, "Patients (non-pathological ECG)"),
+    ("PE",  C_PE,  "Patients (pathological ECG findings)"),
 ]
 
-# 2x scale: draw at double Nature Aging column width so 50% print scaling
-# yields correct font sizes.
+# 2x scale: draw at double the publication figure column width so 50% print
+# scaling yields correct font sizes.
 _S = 2
 _W = 18.3 * _S / 2.54   # cm -> inches
 _H = 9.0  * _S / 2.54
@@ -80,7 +82,7 @@ def plot(pooled, log=print):
                  linewidth=_LW, label=label)
 
     ax2.set_xlabel("Age (years)", fontsize=_AX)
-    ax2.set_ylabel("Thermodynamic diastole (ms)", fontsize=_AX)
+    ax2.set_ylabel("Electrical diastole, RR(1 − CDC) (ms)", fontsize=_AX)
     ax2.set_xlim(0, 105)
     ax2.legend(fontsize=_LEG, loc="upper right", framealpha=0.9)
     ax2.tick_params(labelsize=_TICK, length=4)

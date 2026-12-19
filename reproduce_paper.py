@@ -2,13 +2,16 @@
 """
 reproduce_paper.py
 ==================
-Independent Python reproduction of:
+Independent Python reproduction of the baseline analyses in:
 
-    Froese, T. et al. (in prep.). The healthy heart converges on a
-    thermodynamic optimum (1/e) that predicts survival. Nature Aging.
+    Froese, T., Bhaskar, V., & Fossion, R. (2026). The cardiac duty cycle
+    remains near an optimal ratio (1/e) in healthy aging. Manuscript under review.
 
-One command reproduces all 7 statistical analyses and all 9 manuscript
-figures from the preprocessed Zenodo beat-level CSVs.
+One command reproduces the 7 baseline statistical analyses and 9 figures
+(Figures 1-2 and ESM Figures S1-S4, S6-S8) from the eight baseline beat-level
+CSVs in the Zenodo dataset (concept DOI 10.5281/zenodo.19246122).  The
+extended corrected-interval, repeat-ECG and profile-likelihood analyses live in
+https://github.com/tom-froese/cdc-ecg-analysis.
 
 Usage
 -----
@@ -40,12 +43,16 @@ from code.data_loader import verify_data_integrity, download_missing_csvs
 # Analysis modules
 from code.analyses import gold_standard, large_scale, hierarchical, cdc_vs_hr, code15, mortality, survival
 
-# Figure modules
+# Figure modules — names follow the ESM figure numbering
 from code.figures import (
     fig1_aging, fig2_mortality,
-    si_fig1_hr, si_fig2_systole,
-    si_fig4_gold, si_fig5_large, si_fig6_code15,
-    si_fig7_km, si_fig8_sex,
+    si_fig1_sex,     # Figure S1: CDC and electrical diastole by sex
+    si_fig2_hr,      # Figure S2: CDC vs heart rate; mortality within HR strata
+    si_fig3_systole, # Figure S3: RT and RR across age
+    si_fig4_km,      # Figure S4: Kaplan-Meier survival by |CDC - 1/e| tertile
+    si_fig6_gold,    # Figure S6: Tier-1 manual databases (LUDB, QTDB)
+    si_fig7_large,   # Figure S7: Fantasia, Autonomic Aging, PTB, PTB-XL
+    si_fig8_code15,  # Figure S8: CODE-15% distribution cohort
 )
 
 # ---------------------------------------------------------------------------
@@ -80,29 +87,6 @@ def _build_pooled_for_figures(pooled):
     return pooled_fig
 
 
-def _build_code15_merged():
-    """Load CODE-15% subjects merged with mortality data for figures."""
-    import pandas as pd
-    from code.data_loader import load_beats, apply_quality_filters, subject_level_aggregate
-    import numpy as np
-
-    df = apply_quality_filters(load_beats("code15_beats.csv"), verbose=False)
-    subj = subject_level_aggregate(df)
-    subj = subj[subj["age"] < 120]
-
-    exams = pd.read_csv(DATA_DIR / "code15_exams.csv", low_memory=False)
-    subj_c = subj.copy()
-    subj_c["patient_id"] = subj_c["unique_subject_id"].str.replace("CODE15_", "", regex=False).astype(str)
-    exams["patient_id"] = exams["patient_id"].astype(str)
-    merged = subj_c.merge(
-        exams[["patient_id", "death", "timey", "is_male"]].drop_duplicates("patient_id"),
-        on="patient_id", how="inner",
-    )
-    merged = merged.dropna(subset=["death", "timey"])
-    merged["CDC_dev"] = np.abs(merged["CDC_median"] - ONE_OVER_E)
-    return subj, merged
-
-
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -133,7 +117,7 @@ def main():
     data_ok = verify_data_integrity(log=log)
     if not data_ok:
         log("\nWARNING: Some files missing or have MD5 mismatches.")
-        log("Download from: https://doi.org/10.5281/zenodo.19246123")
+        log("Download from: https://doi.org/10.5281/zenodo.19246122  (latest version)")
 
     # ------------------------------------------------------------------
     # Step 1: Statistical analyses (1–7)
@@ -158,7 +142,7 @@ def main():
     code15_subj = code15.run(log=log)
 
     log("\n[6/7] Age-stratified mortality...")
-    merged, decade_results = mortality.run(code15_subj, log=log)
+    merged, band_results = mortality.run(log=log)
 
     log("\n[7/7] Survival curves + sex-stratified...")
     survival.run(merged, log=log)
@@ -172,17 +156,20 @@ def main():
 
     log("  Building pooled dataset for figures...")
     pooled_fig = _build_pooled_for_figures(pooled)
-    code15_subj_fig, merged_fig = _build_code15_merged()
+    # Figures reuse the analysis cohorts: the CODE-15% mortality cohort
+    # (N = 214,176) for Figure 2, S2b and S4, and the distribution cohort
+    # (N = 227,243) for Figure S8.
+    code15_subj_fig = code15_subj[code15_subj["age"] < 120]
 
     fig1_aging.plot(pooled_fig, log=log)
-    fig2_mortality.plot(merged_fig, decade_results, log=log)
-    si_fig1_hr.plot(pooled_fig, merged_fig, log=log)
-    si_fig2_systole.plot(pooled_fig, log=log)
-    si_fig4_gold.plot(log=log)
-    si_fig5_large.plot(log=log)
-    si_fig6_code15.plot(code15_subj_fig, log=log)
-    si_fig7_km.plot(merged_fig, log=log)
-    si_fig8_sex.plot(pooled_fig, log=log)
+    fig2_mortality.plot(merged, band_results, log=log)
+    si_fig1_sex.plot(pooled_fig, log=log)
+    si_fig2_hr.plot(pooled_fig, merged, log=log)
+    si_fig3_systole.plot(pooled_fig, log=log)
+    si_fig4_km.plot(merged, log=log)
+    si_fig6_gold.plot(log=log)
+    si_fig7_large.plot(log=log)
+    si_fig8_code15.plot(code15_subj_fig, log=log)
 
     # ------------------------------------------------------------------
     # Done

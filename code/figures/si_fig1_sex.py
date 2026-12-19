@@ -1,6 +1,4 @@
-"""SI Figure 1 (v1.3): Sex-stratified CDC aging.
-
-(Was SI Fig 8 in manuscript v1.0; renumbered to SI Fig 1 in v1.3.)
+"""ESM Figure S1: CDC and estimated electrical diastole across age, by sex.
 
 Matches MATLAB plot_SI_Fig1.m: taller figure (18 cm), manual panel
 positions, larger fonts, legend boxes on, slope annotations repositioned.
@@ -15,7 +13,7 @@ from scipy import stats
 from ..config import C_HC, C_NPE, C_PE
 from ._helpers import save_fig
 
-# v1.3 group taxonomy
+# Group taxonomy
 GROUPS = [
     ("HC",  C_HC,  "Healthy controls"),
     ("NPE", C_NPE, "Patients (non-pathological ECG)"),
@@ -83,7 +81,7 @@ def plot(pooled, log=print):
         leg.get_frame().set(**_LEG_FRAME)
         ax.tick_params(labelsize=_TICK)
 
-        # Row 1: Diastolic duration vs Age
+        # Row 1: Estimated electrical diastole, RR(1 - CDC), vs Age
         ax = fig.add_axes(positions[2 + col_idx])
         for grp, color, label in GROUPS:
             g = sex_data[sex_data["hgroup"] == grp].dropna(
@@ -99,10 +97,10 @@ def plot(pooled, log=print):
             ax.plot(x_line, slope * x_line + intercept, color=color,
                     linewidth=_LW, label=label)
 
-        ax.set_title(f"{panel_labels[2 + col_idx]} Diastole — {sex}",
+        ax.set_title(f"{panel_labels[2 + col_idx]} Electrical diastole — {sex}",
                      fontsize=_TITLE, fontweight="bold", loc="left")
         ax.set_xlabel("Age (years)", fontsize=_AX)
-        ax.set_ylabel("Diastolic duration (ms)", fontsize=_AX)
+        ax.set_ylabel("Electrical diastole, RR(1 − CDC) (ms)", fontsize=_AX)
         ax.set_xlim(0, 105)
         leg = ax.legend(fontsize=_LEG, loc="upper right")
         leg.get_frame().set(**_LEG_FRAME)
