@@ -1,0 +1,4 @@
+# Keep the deposited CSVs byte-identical to the Zenodo files on every OS, so the
+# MD5 check passes after a clone on Windows (core.autocrlf would otherwise
+# rewrite their line endings).
+*.csv -text
