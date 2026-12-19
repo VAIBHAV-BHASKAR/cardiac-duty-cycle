@@ -1,14 +1,14 @@
-# Cardiac Duty Cycle — Python Reproduction
+# Cardiac Duty Cycle — Independent Python Reproduction
 
-**Independent Python reproduction** of all analyses and figures from:
+**Independent Python reproduction** of the baseline subject-level analyses and figures from:
 
-> Froese, T. et al. (in prep.). The healthy heart converges on a thermodynamic optimum (1/*e*) that predicts survival. *Nature Aging*.
+> Froese, T., Bhaskar, V., & Fossion, R. (2026). The cardiac duty cycle remains near an optimal ratio (1/*e*) in healthy aging. Manuscript under review.
 
-This repository verifies every statistical result and manuscript figure using Python (NumPy, SciPy, pandas, Matplotlib), independent of the original MATLAB implementation.
+This repository verifies the seven core subject-level statistical analyses and baseline figures in Python (NumPy, SciPy, pandas, Matplotlib), independent of the primary MATLAB and extended Python comparator/longitudinal repository ([tom-froese/cdc-ecg-analysis](https://github.com/tom-froese/cdc-ecg-analysis)).
 
 [![Python](https://img.shields.io/badge/Python-3.10+-blue)](https://python.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Zenodo Data](https://img.shields.io/badge/Data-Zenodo-blue)](https://doi.org/10.5281/zenodo.19246123)
+[![Zenodo Data](https://img.shields.io/badge/Data-Zenodo-blue)](https://doi.org/10.5281/zenodo.19246122)
 
 ---
 
@@ -33,7 +33,7 @@ This repository verifies every statistical result and manuscript figure using Py
    python reproduce_paper.py
    ```
 
-   On first run, the script automatically downloads the large CSV files (~460 MB) from Zenodo. Three small CSVs (LUDB, QTDB, PTB) are included in the repository.
+   On first run, the script automatically downloads the large CSV files (~460 MB) from Zenodo (`10.5281/zenodo.19246122`). Three small CSVs (LUDB, QTDB, PTB) are included in the repository.
 
 All results appear in `results/` and figures in `results/figures/` (PNG + PDF).
 
@@ -41,37 +41,39 @@ All results appear in `results/` and figures in `results/figures/` (PNG + PDF).
 
 ## What this reproduces
 
-### Statistical analyses (7)
+### Core subject-level statistical analyses (7)
 
 | # | Analysis | Key result |
 |---|----------|------------|
 | 1 | Gold standard (LUDB + QTDB) | Healthy CDC mode near 1/*e*; pathological shifted upward |
 | 2 | Large-scale (Fantasia, AA, PTB, PTB-XL) | CDC stable with age in healthy controls |
-| 3 | Hierarchical model (all databases pooled) | Age x Group interaction: healthy flat, pathological rising |
-| 4 | CDC vs heart rate | CDC predicts resting HR = ~64 bpm at 1/*e* |
-| 5 | CODE-15% standalone | Normal vs pathological CDC distributions diverge |
-| 6 | Age-stratified mortality | T3/T1 mortality fold ~2x at every age decade |
-| 7 | Survival curves | Kaplan-Meier separation by CDC-deviation tertile |
+| 3 | Hierarchical model (all databases pooled) | Age × Group interaction: healthy flat, pathological rising |
+| 4 | CDC vs heart rate | Healthy CDC–heart-rate regression crosses 1/*e* near 66 bpm |
+| 5 | CODE-15% standalone | Non-pathological vs pathological ECG CDC distributions diverge |
+| 6 | Age-stratified mortality | T3/T1 mortality fold ~2× across adult age decades |
+| 7 | Survival curves | Kaplan–Meier separation by CDC-deviation tertile |
 
-### Figures (9)
+### Baseline figures (9)
 
 | Figure | Description |
 |--------|-------------|
 | Fig 1 | CDC aging trajectories (healthy vs pathological) |
 | Fig 2 | Age-stratified mortality by CDC-deviation tertile |
-| SI Fig 1 | CDC vs heart rate + hidden mortality risk |
-| SI Fig 2 | Systole & RR interval across the lifespan |
-| SI Fig 4 | Gold-standard distributions (LUDB + QTDB) |
-| SI Fig 5 | Large-scale distributions (4 databases) |
-| SI Fig 6 | CODE-15% distributions + age trends |
-| SI Fig 7 | Kaplan-Meier survival curves (overall, F, M) |
-| SI Fig 8 | Sex-stratified CDC aging |
+| SI Fig 1 | Sex-stratified CDC aging |
+| SI Fig 2 | CDC vs heart rate + mortality within heart-rate strata |
+| SI Fig 3 | RT and RR intervals across age |
+| SI Fig 4 | Kaplan–Meier survival curves (overall, F, M) |
+| SI Fig 6 | Manually annotated distributions (LUDB + QTDB) |
+| SI Fig 7 | Large-scale distributions (4 databases) |
+| SI Fig 8 | CODE-15% distributions + age trends |
+
+*(Extended rate-corrected comparator analyses [QTc, JTc, QT/RR, JT/RR], profile-likelihood calibration, and 345,779-exam longitudinal within-individual analyses are provided in [tom-froese/cdc-ecg-analysis](https://github.com/tom-froese/cdc-ecg-analysis).)*
 
 ---
 
 ## Folder structure
 
-```
+```text
 cardiac-duty-cycle/
 ├── reproduce_paper.py          ← one-command reproduction
 ├── code/
@@ -88,13 +90,13 @@ cardiac-duty-cycle/
 │   └── figures/                ← 9 figure modules
 │       ├── fig1_aging.py
 │       ├── fig2_mortality.py
-│       ├── si_fig1_hr.py
-│       ├── si_fig2_systole.py
-│       ├── si_fig4_gold.py
-│       ├── si_fig5_large.py
-│       ├── si_fig6_code15.py
-│       ├── si_fig7_km.py
-│       └── si_fig8_sex.py
+│       ├── si_fig1_sex.py
+│       ├── si_fig2_hr.py
+│       ├── si_fig3_systole.py
+│       ├── si_fig4_km.py
+│       ├── si_fig6_gold.py
+│       ├── si_fig7_large.py
+│       └── si_fig8_code15.py
 ├── data/
 │   └── preprocessed/           ← beat-level CSVs (small ones committed, large from Zenodo)
 ├── results/                    ← generated outputs (gitignored)
@@ -108,17 +110,15 @@ cardiac-duty-cycle/
 
 All analyses use the preprocessed beat-level CSVs from:
 
-> Froese, T. (2026). CDC Analysis — Preprocessed Beat Data (v1.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.19246123
+> Froese, T. (2026). CDC Analysis — Preprocessed Beat & Fiducial ECG Data (Version v3) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.19246122
 
 Seven databases, ~250,000 subjects, unified 14-column format (one row per beat). Quality filters are applied at analysis time, not at export — matching the MATLAB pipeline exactly.
 
 ---
 
-## Relationship to the MATLAB implementation
+## Relationship to the primary repository
 
-This is a **fully independent reimplementation** in Python. It was developed separately from the original MATLAB toolbox ([tom-froese/cdc-ecg-analysis](https://github.com/tom-froese/cdc-ecg-analysis)) to provide cross-language verification of all results.
-
-The same preprocessed data, the same quality filters, and the same statistical tests — different language, different researcher.
+This is an **independent Python reimplementation** of the core subject-level pipeline, developed separately from [tom-froese/cdc-ecg-analysis](https://github.com/tom-froese/cdc-ecg-analysis) to provide cross-language verification of the baseline results from the same preprocessed data and quality filters.
 
 ---
 
@@ -126,9 +126,9 @@ The same preprocessed data, the same quality filters, and the same statistical t
 
 If you use this code, please cite both the paper and the data:
 
-> Froese, T. et al. (in prep.). The healthy heart converges on a thermodynamic optimum (1/*e*) that predicts survival. *Nature Aging*.
+> Froese, T., Bhaskar, V., & Fossion, R. (2026). The cardiac duty cycle remains near an optimal ratio (1/*e*) in healthy aging. Manuscript under review.
 
-> Froese, T. (2026). CDC Analysis — Preprocessed Beat Data (v1.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.19246123
+> Froese, T. (2026). CDC Analysis — Preprocessed Beat & Fiducial ECG Data (Version v3) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.19246122
 
 ---
 
