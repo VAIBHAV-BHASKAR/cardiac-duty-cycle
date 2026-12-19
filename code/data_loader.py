@@ -228,7 +228,14 @@ def subject_level_aggregate(df):
 # ------------------------------------------------------------------
 
 def bootstrap_mode(data, n_boot=5000, seed=42):
-    """KDE mode with bootstrap 95 % CI. Matches MATLAB bootstrap_mode.m."""
+    """KDE mode with bootstrap 95 % CI (scipy gaussian_kde, Scott bandwidth).
+
+    Same estimator as kde_mode_bootstrap() in the Python R1 analysis of
+    tom-froese/cdc-ecg-analysis.  MATLAB bootstrap_mode.m uses ksdensity,
+    whose bandwidth is based on the median absolute deviation, so modes can
+    differ in the third decimal: e.g. LUDB healthy controls 0.3537 here vs
+    0.352 in MATLAB (ESM Figure S6), with identical subject medians.
+    """
     data = np.asarray(data, dtype=float)
     data = data[~np.isnan(data)]
     if len(data) < 3:

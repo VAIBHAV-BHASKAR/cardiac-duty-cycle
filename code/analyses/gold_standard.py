@@ -1,8 +1,11 @@
 """Analysis 1: Gold-standard databases (LUDB + QTDB) — full manual annotation.
 
 Tier-1 manual R-peak and T-end annotations undergo no post-hoc beat
-rejection (Table 1): LUDB keeps all 1,442 beats (HC mode 0.352) and QTDB
-all 3,371 beats in 101 records.
+rejection (Table 1): LUDB keeps all 1,442 beats and QTDB all 3,371 beats in
+101 records.  (The standard bounds would remove 28 LUDB beats, all from
+patients, so the 31 healthy-control medians are the same either way.  The
+healthy mode printed here, 0.354, differs from the MATLAB 0.352 in ESM
+Figure S6 only through the KDE bandwidth; see data_loader.bootstrap_mode.)
 """
 
 from scipy import stats
