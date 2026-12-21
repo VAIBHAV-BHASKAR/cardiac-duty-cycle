@@ -76,7 +76,7 @@ def log(msg):
 def _build_pooled_for_figures(pooled):
     """Tag pooled subjects with 'hgroup' for figure plotting.
 
-    Uses the same 5-database pool from the hierarchical analysis.
+    Uses the same five-database pool as analysis 3.
     Mapping: clinical_group -> hgroup (identical names, just renamed
     column for backward compat with figure scripts).
     """
@@ -116,9 +116,13 @@ def main():
     download_missing_csvs(log=log)
     data_ok = verify_data_integrity(log=log)
     if not data_ok:
-        log("\nWARNING: Some files missing or have MD5 mismatches; results may not match the paper.")
-        log("Delete any file reported above and re-run to download it again, or get it from")
-        log("https://doi.org/10.5281/zenodo.19246122  (latest version)")
+        # Stop before any fitting: a damaged or missing input would give
+        # numbers that silently differ from the paper.
+        log("\nSTOPPED: the files marked MISSING or FAIL above did not pass the MD5 check,")
+        log("so no analysis was run. Delete any FAIL file and re-run to download it again,")
+        log("or get it from https://doi.org/10.5281/zenodo.19246122  (latest version).")
+        _log_fh.close()
+        sys.exit(1)
 
     # ------------------------------------------------------------------
     # Step 1: Statistical analyses (1–7)
@@ -133,7 +137,7 @@ def main():
     log("\n[2/7] Large-scale analysis (Fantasia, AA, PTB, PTB-XL)...")
     large_scale.run(log=log)
 
-    log("\n[3/7] Hierarchical linear model (all databases pooled)...")
+    log("\n[3/7] Five-database pool: group-specific OLS age slopes and within-group Age x Sex tests...")
     pooled = hierarchical.run(log=log)
 
     log("\n[4/7] CDC vs heart rate independence...")

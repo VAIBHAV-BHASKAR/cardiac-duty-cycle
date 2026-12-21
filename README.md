@@ -47,7 +47,7 @@ All results appear in `results/` and figures in `results/figures/` (PNG + PDF).
 |---|----------|------------|
 | 1 | Gold standard (LUDB + QTDB) | Healthy CDC mode near 1/*e*; pathological shifted upward |
 | 2 | Large-scale (Fantasia, AA, PTB, PTB-XL) | CDC stable with age in healthy controls |
-| 3 | Hierarchical model (all databases pooled) | Age × Group interaction: healthy flat, pathological rising |
+| 3 | Five-database pool: group-specific OLS age slopes, within-group Age × Sex tests | Healthy slope flat; non-pathological and pathological ECG slopes rising |
 | 4 | CDC vs heart rate | Healthy CDC–heart-rate regression crosses 1/*e* near 66 bpm |
 | 5 | CODE-15% standalone | Non-pathological vs pathological ECG CDC distributions diverge |
 | 6 | Age-stratified mortality | T3/T1 mortality fold ~2× across adult age decades |

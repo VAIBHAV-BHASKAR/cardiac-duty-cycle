@@ -1,8 +1,11 @@
-"""Analysis 3: Hierarchical linear model — 5-database pool.
+"""Analysis 3: Five-database pool — group-specific OLS age slopes.
 
 Pools LUDB, Fantasia, Autonomic Aging, PTB, and PTB-XL.
 Excludes QTDB (no age/sex metadata) and CODE-15% (separate mortality
-analysis). Matches the manuscript's primary hierarchical model.
+analysis). Fits ordinary least-squares age slopes separately in each clinical
+group, and tests Age x Sex within each group. This is a simpler cross-check:
+the primary analysis (tom-froese/cdc-ecg-analysis) fits a linear mixed model,
+CDC ~ Age x Group x Sex with a random intercept for database.
 
 Manuscript group taxonomy:
   HC  = Healthy Controls       (LUDB healthy + Fantasia + PTB healthy + Autonomic Aging)
@@ -19,7 +22,7 @@ from ..data_loader import (
     load_beats, apply_quality_filters, subject_level_aggregate,
     bootstrap_mode, stars,
 )
-from ..config import ONE_OVER_E, RESULTS_DIR, TIER1_MANUAL
+from ..config import ONE_OVER_E, RESULTS_DIR, TIER1_MANUAL, N_BOOT_HC, N_BOOT_PATIENTS
 
 
 # CSV `source_database` values: LUDB, PTBDB, PTBXL, Fantasia, Autonomic_Aging, QTDB, CODE15
@@ -66,12 +69,14 @@ def run(log=print):
         subset = pooled[pooled["clinical_group"] == cg]
         if len(subset) == 0:
             continue
-        mode, ci = bootstrap_mode(subset["CDC_median"].values)
+        mode, ci = bootstrap_mode(subset["CDC_median"].values,
+                                  n_boot=N_BOOT_HC if cg == "HC" else N_BOOT_PATIENTS)
         t_stat, p_val = stats.ttest_1samp(subset["CDC_median"], ONE_OVER_E)
         log(f"  {cg}: n={len(subset)}, mode={mode:.4f} [{ci[0]:.4f}, {ci[1]:.4f}], "
             f"vs 1/e: p={p_val:.2e} {stars(p_val)}")
 
-    log("\n  OLS CDC ~ Age by clinical group:")
+    log("\n  OLS CDC ~ Age by clinical group (group-specific fits; the primary repository's")
+    log("  mixed model adds a random intercept for database):")
     for cg in ("HC", "NPE", "PE"):
         subset = pooled[pooled["clinical_group"] == cg]
         if len(subset) > 20:
