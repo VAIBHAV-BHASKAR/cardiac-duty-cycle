@@ -23,11 +23,13 @@ def run(log=print):
     log(f"  NPE (non-pathological ECG): n={len(npe)}")
     log(f"  PE  (pathological ECG findings): n={len(pe)}")
 
-    npe_mode, npe_ci = bootstrap_mode(npe["CDC_median"].values)
-    pe_mode,  pe_ci  = bootstrap_mode(pe["CDC_median"].values)
+    npe_mode, npe_ci = bootstrap_mode(npe["CDC_median"].values, log=log)
+    pe_mode,  pe_ci  = bootstrap_mode(pe["CDC_median"].values, log=log)
     log(f"  NPE mode = {npe_mode:.4f} [{npe_ci[0]:.4f}, {npe_ci[1]:.4f}]")
     log(f"  PE  mode = {pe_mode:.4f} [{pe_ci[0]:.4f}, {pe_ci[1]:.4f}]")
     log(f"  1/e = {ONE_OVER_E:.4f}")
+    log("  (ESM Figure S8a's intervals come from MATLAB ksdensity, whose smoothing differs,\n"
+        "   so they differ from these.)")
 
     u, p = stats.mannwhitneyu(npe["CDC_median"], pe["CDC_median"], alternative="two-sided")
     log(f"  Wilcoxon: U={u:.0f}, p={p:.2e}")

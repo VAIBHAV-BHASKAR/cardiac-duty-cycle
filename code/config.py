@@ -36,6 +36,12 @@ CDC_MAX_MORTALITY = 1.0
 # post-hoc beat rejection (Table 1 footnote; Methods 4(b)).
 TIER1_MANUAL = {"LUDB", "QTDB"}
 
+# Bootstrap draws for KDE-mode confidence intervals, as in the primary Python
+# analysis (kde_mode_bootstrap in tom-froese/cdc-ecg-analysis): 5,000 for
+# healthy-control groups and 2,000 for each clinical (patient) group.
+N_BOOT_HC = 5000
+N_BOOT_PATIENTS = 2000
+
 # ---------------------------------------------------------------------------
 # MD5 checksums of the eight baseline CSVs (concept DOI 10.5281/zenodo.19246122).
 # These eight files are byte-identical in every version up to v3; v3 adds three

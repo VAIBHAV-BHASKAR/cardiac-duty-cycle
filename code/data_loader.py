@@ -2,11 +2,11 @@
 
 Replicates the MATLAB utilities:
   - apply_quality_filters.m
-  - bootstrap_mode.m
   - build_beats_table.m / subject-level median aggregation
 """
 
 import hashlib
+import os
 import numpy as np
 import pandas as pd
 from scipy.stats import gaussian_kde
@@ -14,7 +14,7 @@ from scipy.stats import gaussian_kde
 from .config import (
     DATA_DIR, EXPECTED_MD5, ONE_OVER_E,
     RR_MIN, RR_MAX, RT_MIN, RT_MAX, CDC_MIN, CDC_MAX,
-    MIN_BEATS_PER_SUBJECT,
+    MIN_BEATS_PER_SUBJECT, N_BOOT_PATIENTS,
     ZENODO_API_URL, ZENODO_CSVS,
 )
 
@@ -233,46 +233,107 @@ def subject_level_aggregate(df):
 
 
 # ------------------------------------------------------------------
-# Mode estimation (replicates bootstrap_mode.m)
+# Mode estimation (same estimator as the primary Python analysis)
 # ------------------------------------------------------------------
 
-def bootstrap_mode(data, n_boot=5000, seed=42):
-    """KDE mode with bootstrap 95 % CI (scipy gaussian_kde, Scott bandwidth).
+_MODE_CACHE = {}
+# Groups larger than this use binned density evaluation for the bootstrap draws.
+# Set the environment variable CDC_EXACT_KDE=1 to evaluate every draw exactly
+# (adds about 2.5 hours for the two CODE-15% groups).
+BINNED_ABOVE = float("inf") if os.environ.get("CDC_EXACT_KDE") == "1" else 20_000
+N_BINS = 8192
+N_CHECK = 5             # draws re-evaluated exactly to confirm the binned modes
 
-    Same estimator as kde_mode_bootstrap() in the Python R1 analysis of
-    tom-froese/cdc-ecg-analysis.  MATLAB bootstrap_mode.m uses ksdensity,
-    whose bandwidth is based on the median absolute deviation, so modes can
-    differ in the third decimal: e.g. LUDB healthy controls 0.3537 here vs
-    0.352 in MATLAB (ESM Figure S6), with identical subject medians.
+
+def _scott_kde_on_grid(x, grid):
+    """scipy gaussian_kde (Scott bandwidth) evaluated on grid."""
+    return gaussian_kde(x)(grid)
+
+
+def _binned_kde_on_grid(counts, x, k, frac, centres, grid):
+    """Gaussian KDE of a resample given as counts over the original values,
+    with Scott bandwidth as in gaussian_kde, evaluated by linear binning of the
+    resample onto `centres` (Wand & Jones 1995).  Scale factors are dropped:
+    only the argmax over `grid` is used."""
+    n = counts.sum()
+    mean = (counts * x).sum() / n
+    sd = np.sqrt((counts * (x - mean) ** 2).sum() / (n - 1))
+    h = sd * n ** (-0.2)
+    w = (np.bincount(k, weights=counts * (1 - frac), minlength=len(centres))
+         + np.bincount(np.minimum(k + 1, len(centres) - 1), weights=counts * frac,
+                       minlength=len(centres)))
+    keep = w > 0
+    z = (grid[:, None] - centres[keep][None, :]) / h
+    return np.exp(-0.5 * z * z) @ w[keep]
+
+
+def bootstrap_mode(data, n_boot=N_BOOT_PATIENTS, seed=42, log=None):
+    """KDE mode with a percentile-bootstrap 95 % CI.
+
+    Same estimator as kde_mode_bootstrap() in the primary Python analysis
+    (tom-froese/cdc-ecg-analysis, code/analysis/run_r1_revisions.py):
+      - mode: scipy gaussian_kde (Scott bandwidth) on 300 points over [min, max];
+      - each bootstrap draw takes n participants with replacement from all n,
+        with numpy default_rng(seed) reset for every group;
+      - each draw's mode is read on one fixed 200-point grid over the original
+        [min, max]; CI = 2.5th and 97.5th percentiles of the draws.
+    Use n_boot = N_BOOT_HC (5,000) for healthy controls and N_BOOT_PATIENTS
+    (2,000) for clinical groups.  MATLAB bootstrap_mode.m uses ksdensity,
+    whose bandwidth is based on the median absolute deviation, so the ESM
+    figures drawn in MATLAB can differ in the third decimal (e.g. LUDB healthy
+    controls 0.3537 here vs 0.352 in ESM Figure S6, same subject medians).
+
+    Groups above BINNED_ABOVE participants (only the CODE-15% distribution
+    groups, ~100,000 each) still resample all participants with the same
+    draws, but evaluate each draw's density by linear binning on N_BINS bins;
+    exact evaluation would take over an hour per group.  N_CHECK draws are
+    re-evaluated exactly and the agreement is logged.  The point mode is
+    always exact.  Results are cached, so a figure re-using an analysis group
+    costs nothing.
     """
-    data = np.asarray(data, dtype=float)
-    data = data[~np.isnan(data)]
-    if len(data) < 3:
+    x = np.asarray(data, dtype=float)
+    x = x[np.isfinite(x)]
+    if len(x) < 5:
         return np.nan, (np.nan, np.nan)
+    key = (hashlib.sha1(x.tobytes()).hexdigest(), int(n_boot), int(seed))
+    if key in _MODE_CACHE:
+        return _MODE_CACHE[key]
 
-    # Point estimate
-    kde = gaussian_kde(data)
-    x_grid = np.linspace(data.min(), data.max(), 300)
-    mode_est = x_grid[np.argmax(kde(x_grid))]
+    grid = np.linspace(x.min(), x.max(), 300)
+    mode_est = float(grid[int(np.argmax(_scott_kde_on_grid(x, grid)))])
 
-    # Bootstrap
-    rng = np.random.RandomState(seed)
-    n = min(len(data), 5000)
-    d = data if len(data) <= n else rng.choice(data, n, replace=False)
-
-    boot_modes = np.zeros(n_boot)
+    rng = np.random.default_rng(seed)
+    n = len(x)
+    grid_b = np.linspace(x.min(), x.max(), 200)
+    binned = n > BINNED_ABOVE
+    if binned:
+        centres = np.linspace(x.min(), x.max(), N_BINS)
+        pos = (x - centres[0]) / (centres[1] - centres[0])
+        k = np.minimum(np.floor(pos).astype(int), N_BINS - 2)
+        frac = pos - k
+        agree = 0
+    boot_modes = np.empty(n_boot, dtype=float)
     for b in range(n_boot):
-        bs = rng.choice(d, len(d), replace=True)
-        try:
-            bkde = gaussian_kde(bs)
-            bx = np.linspace(bs.min(), bs.max(), 200)
-            boot_modes[b] = bx[np.argmax(bkde(bx))]
-        except Exception:
-            boot_modes[b] = np.nan
-
-    ci = (float(np.nanpercentile(boot_modes, 2.5)),
-          float(np.nanpercentile(boot_modes, 97.5)))
-    return mode_est, ci
+        idx = rng.integers(0, n, size=n)
+        if binned:
+            counts = np.bincount(idx, minlength=n).astype(float)
+            j = int(np.argmax(_binned_kde_on_grid(counts, x, k, frac, centres, grid_b)))
+            if b < N_CHECK:
+                agree += j == int(np.argmax(_scott_kde_on_grid(x[idx], grid_b)))
+            boot_modes[b] = float(grid_b[j])
+            continue
+        samp = x[idx]
+        if np.std(samp) < 1e-12:
+            boot_modes[b] = float(samp[0])
+        else:
+            boot_modes[b] = float(grid_b[int(np.argmax(_scott_kde_on_grid(samp, grid_b)))])
+    lo, hi = np.percentile(boot_modes, [2.5, 97.5])
+    if binned and log is not None:
+        log(f"    (n = {n:,}: {n_boot:,} draws resampling all participants; draw densities "
+            f"approximated by linear binning on {N_BINS:,} bins; exact KDE gave the same "
+            f"mode in {agree}/{N_CHECK} checked draws)")
+    _MODE_CACHE[key] = (mode_est, (float(lo), float(hi)))
+    return _MODE_CACHE[key]
 
 
 # ------------------------------------------------------------------

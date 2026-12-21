@@ -3,7 +3,7 @@
 from scipy import stats
 
 from ..data_loader import load_beats, apply_quality_filters, subject_level_aggregate, bootstrap_mode, stars
-from ..config import ONE_OVER_E
+from ..config import ONE_OVER_E, N_BOOT_HC, N_BOOT_PATIENTS
 
 
 def run(log=print):
@@ -23,7 +23,10 @@ def run(log=print):
 
         for g in subj["group"].unique():
             gdata = subj[subj["group"] == g]
-            mode, ci = bootstrap_mode(gdata["CDC_median"].values)
+            # PTB-XL "healthy" = NORM patients (NPE), not screened healthy controls
+            hc_group = g == "healthy" and name != "PTB-XL"
+            mode, ci = bootstrap_mode(gdata["CDC_median"].values,
+                                      n_boot=N_BOOT_HC if hc_group else N_BOOT_PATIENTS)
             t_stat, p_val = stats.ttest_1samp(gdata["CDC_median"], ONE_OVER_E)
             log(f"    {g}: n={len(gdata)}, mode={mode:.4f} [{ci[0]:.4f}, {ci[1]:.4f}], "
                 f"vs 1/e: t={t_stat:.2f}, p={p_val:.4e} {stars(p_val)}")
