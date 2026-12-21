@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 from scipy.stats import chi2
 
 from ..config import C_T1, C_T2, C_T3, ONE_OVER_E
+from ..analyses.mortality import hazen_tertiles
 from ._helpers import save_fig
 
 _AX = 10
@@ -110,11 +111,10 @@ def plot(merged, log=print):
 
     merged = merged.copy()
     merged["cdc_dev"] = np.abs(merged["CDC_median"] - ONE_OVER_E)
-    t1_cut = merged["cdc_dev"].quantile(1 / 3)
-    t2_cut = merged["cdc_dev"].quantile(2 / 3)
-    merged["tertile"] = pd.cut(
-        merged["cdc_dev"], bins=[-np.inf, t1_cut, t2_cut, np.inf],
-        labels=["Near 1/e", "Moderate", "Far from 1/e"])
+    # Hazen cut-offs, ties to the higher group (same rule as Figure 2a)
+    merged["tertile"] = pd.Categorical.from_codes(
+        hazen_tertiles(merged["cdc_dev"]).to_numpy(),
+        categories=["Near 1/e", "Moderate", "Far from 1/e"])
 
     # Wider figure to accommodate outside-right legends + log-rank annotation
     fig = plt.figure(figsize=(7.5, 11.0))  # taller: 28 cm

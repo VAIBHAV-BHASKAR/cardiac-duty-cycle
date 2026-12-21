@@ -63,9 +63,19 @@ def assign_age_band(age):
     return out
 
 
-def tertiles_within(values):
-    """0, 1, 2 = nearest, middle, farthest third (rank-based, ties broken by order)."""
-    return pd.qcut(values.rank(method="first"), 3, labels=False)
+def hazen_tertiles(dev):
+    """0, 1, 2 = nearest, middle, farthest third of |CDC - 1/e|.
+
+    Cut-offs are Hazen quantiles, np.quantile(dev, [1/3, 2/3], method="hazen"),
+    and a value equal to a cut-off goes to the higher group, as in the primary
+    analysis (Figure 2a within age bands, ESM Figure S4 globally).
+    """
+    d = np.asarray(dev, dtype=float)
+    if not np.isfinite(d).all():
+        raise ValueError("hazen_tertiles: |CDC - 1/e| has missing values")
+    q1, q2 = np.quantile(d, [1 / 3, 2 / 3], method="hazen")
+    t = (d >= q1).astype(int) + (d >= q2).astype(int)
+    return pd.Series(t, index=dev.index) if isinstance(dev, pd.Series) else t
 
 
 def cmh_test(tables):
@@ -87,7 +97,7 @@ def run(code15_subj=None, log=print):
 
     adults = merged[merged["age"] >= 18].copy()
     adults["age_band"] = assign_age_band(adults["age"])
-    adults["tertile"] = adults.groupby("age_band")["CDC_dev"].transform(tertiles_within)
+    adults["tertile"] = adults.groupby("age_band")["CDC_dev"].transform(hazen_tertiles)
     log(f"\n  Adults (>= 18 y): N = {len(adults):,}, deaths = {int(adults['death'].sum()):,}")
 
     log(f"\n  {'Age band':<9} {'N':>7} {'Near %':>8} {'Mid %':>8} {'Far %':>8} {'Far/Near':>9}")
