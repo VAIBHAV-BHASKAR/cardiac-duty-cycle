@@ -16,7 +16,7 @@ from scipy import stats
 from ..analyses.cdc_vs_hr import bootstrap_crossing
 from ..analyses.mortality import cmh_test
 from ..config import C_HC, C_T1, C_T2, C_T3, ONE_OVER_E
-from ._helpers import save_fig, new_figure
+from ._helpers import save_fig, new_figure, data_limits
 
 
 def plot(pooled, merged, log=print):
@@ -40,7 +40,9 @@ def plot(pooled, merged, log=print):
                 capsize=2, linewidth=0.8, label="5-bpm bin mean (95% CI)")
 
     slope, intercept, r, p, se = stats.linregress(hr, cdc)
-    x_line = np.linspace(40, 110, 100)
+    # Full heart-rate range: no participant is hidden
+    xlim = data_limits(hr, 10)
+    x_line = np.linspace(*xlim, 100)
     ax.plot(x_line, intercept + slope * x_line, color="#9ecae1", linewidth=2,
             label=f"OLS, $R^2$ = {r ** 2:.3f}")
     hr_star = (ONE_OVER_E - intercept) / slope
@@ -54,7 +56,7 @@ def plot(pooled, merged, log=print):
     ax.set_ylabel("CDC (RT/RR)", fontsize=9)
     ax.set_title(f"(a) Healthy controls from 4 databases (n = {len(hc):,})",
                  fontsize=9, fontweight="bold", loc="left")
-    ax.set_xlim(40, 110)
+    ax.set_xlim(*xlim)
     ax.legend(fontsize=6, loc="upper left")
     ax.tick_params(labelsize=8)
 

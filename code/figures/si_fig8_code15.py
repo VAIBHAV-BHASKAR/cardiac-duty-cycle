@@ -30,6 +30,9 @@ _LEG_FRAME = dict(facecolor="white", edgecolor=(0.7, 0.7, 0.7))
 
 _NPE_LABEL = "Patients (non-pathological ECG)"
 _PE_LABEL = "Patients (pathological ECG findings)"
+# Short labels for panels b and c, so their legends clear the neighbouring axis
+_NPE_SHORT = "Non-pathological ECG"
+_PE_SHORT = "Pathological ECG"
 
 
 def plot(code15_subj, log=print):
@@ -93,8 +96,8 @@ def plot(code15_subj, log=print):
                  style="italic", color="#555")
 
     # Panel b: ΔCDC vs Age
-    for grp, color, label in [(cn, C_NPE, _NPE_LABEL),
-                               (path, C_PE, _PE_LABEL)]:
+    for grp, color, label in [(cn, C_NPE, _NPE_SHORT),
+                               (path, C_PE, _PE_SHORT)]:
         g = grp.dropna(subset=["age"])
         g_plot = g.sample(min(5000, len(g)), random_state=42)
         ax_age.scatter(g_plot["age"], g_plot["DCDC"], s=0.3, alpha=0.05,
@@ -102,7 +105,7 @@ def plot(code15_subj, log=print):
         slope, intercept, r, p, se = stats.linregress(g["age"], g["DCDC"])
         x_line = np.linspace(g["age"].min(), g["age"].max(), 100)
         ax_age.plot(x_line, slope * x_line + intercept, color=color,
-                    linewidth=_LW, label=f"{label} (r = {r:.3f})")
+                    linewidth=_LW, label=f"{label}, r = {r:.3f}")
 
     ax_age.axhline(0, color="#888888", linestyle="--", linewidth=0.7)
     # "Optimal (1/e)" label below the dashed line with white background box
@@ -121,8 +124,8 @@ def plot(code15_subj, log=print):
     ax_age.tick_params(labelsize=_TICK)
 
     # Panel c: RR vs Age (capped at 1800 ms to remove extreme outliers)
-    for grp, color, label in [(cn, C_NPE, _NPE_LABEL),
-                               (path, C_PE, _PE_LABEL)]:
+    for grp, color, label in [(cn, C_NPE, _NPE_SHORT),
+                               (path, C_PE, _PE_SHORT)]:
         g = grp.dropna(subset=["age"])
         g_plot = g.sample(min(5000, len(g)), random_state=42)
         ax_rr.scatter(g_plot["age"], g_plot["RR_ms"], s=0.3, alpha=0.05,
@@ -130,7 +133,7 @@ def plot(code15_subj, log=print):
         slope, intercept, r, p, se = stats.linregress(g["age"], g["RR_ms"])
         x_line = np.linspace(g["age"].min(), g["age"].max(), 100)
         ax_rr.plot(x_line, slope * x_line + intercept, color=color,
-                   linewidth=_LW, label=f"{label} (r = {r:.3f})")
+                   linewidth=_LW, label=f"{label}, r = {r:.3f}")
 
     ax_rr.set_xlabel("Age (years)", fontsize=_AX)
     ax_rr.set_ylabel("RR interval (ms)", fontsize=_AX)

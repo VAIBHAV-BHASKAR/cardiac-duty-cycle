@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from scipy.stats import gaussian_kde, ranksums
 
-from ..config import C_HC, C_NPE, C_PE
+from ..config import C_HC, C_NPE, C_PE, N_BOOT_HC, N_BOOT_PATIENTS
 from ..data_loader import (load_beats, apply_quality_filters,
                            subject_level_aggregate, bootstrap_mode)
 from ._helpers import save_fig
@@ -36,10 +36,10 @@ def plot(log=print):
         ("Autonomic Aging", "autonomic_aging_beats.csv",
          "• Pan-Tompkins R-peak\n• Tangent T-end",
          "Healthy controls", "Patients (pathological ECG findings)", C_HC),
-        ("PTB: ages 17–87", "ptb_beats.csv",
+        ("PTB", "ptb_beats.csv",
          "• Pan-Tompkins R-peak\n• Manual T-end (5 referees)",
          "Healthy controls", "Patients (pathological ECG findings)", C_HC),
-        ("PTB-XL: ages 2–90", "ptbxl_beats.csv",
+        ("PTB-XL", "ptbxl_beats.csv",
          "• ECGDeli R-peak\n• ECGDeli T-end",
          "Patients (non-pathological ECG)",
          "Patients (pathological ECG findings)", C_NPE),
@@ -49,6 +49,11 @@ def plot(log=print):
         ax = axes_flat[idx]
         df = apply_quality_filters(load_beats(fname), verbose=False)
         subj = subject_level_aggregate(df)
+        if fname.startswith("ptb"):
+            # Age range of the participants actually retained (>= 2 valid beats)
+            ages = subj["age"].dropna()
+            title = f"{title}: ages {ages.min():g}–{ages.max():g}"
+            log(f"    {title} (n = {len(subj):,} retained)")
 
         group_dcdc = {}
         for grp, color, label in [("healthy", h_color, h_label),
@@ -56,7 +61,9 @@ def plot(log=print):
             g = subj[subj["group"] == grp]
             if len(g) == 0:
                 continue
-            mode, ci = bootstrap_mode(g["CDC_median"].values)
+            hc_group = grp == "healthy" and h_color == C_HC
+            mode, ci = bootstrap_mode(g["CDC_median"].values,
+                                      n_boot=N_BOOT_HC if hc_group else N_BOOT_PATIENTS)
             group_dcdc[grp] = g["DCDC"].values
             ax.hist(g["DCDC"].values,
                     bins=min(40, max(10, len(g) // 5)), alpha=0.45,

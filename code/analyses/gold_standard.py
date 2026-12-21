@@ -11,7 +11,25 @@ Figure S6 only through the KDE bandwidth; see data_loader.bootstrap_mode.)
 from scipy import stats
 
 from ..data_loader import load_beats, apply_quality_filters, subject_level_aggregate, bootstrap_mode, stars
-from ..config import ONE_OVER_E
+from ..config import ONE_OVER_E, N_BOOT_HC
+
+
+QTDB_LABELS = {
+    "healthy": "non-pathological ECG (normal sinus rhythm)",
+    "pathological": "pathological ECG",
+    "sudden_death": "sudden death",
+}
+
+
+def qtdb_tests(qtdb_subj):
+    """Three-group Kruskal-Wallis p and the sudden death vs pathological ECG
+    Wilcoxon rank-sum p (normal approximation with tie and continuity
+    correction, as MATLAB ranksum uses for these sample sizes)."""
+    by = {g: d["CDC_median"].values for g, d in qtdb_subj.groupby("group")}
+    kw_p = stats.kruskal(*by.values()).pvalue
+    sd_p = stats.mannwhitneyu(by["sudden_death"], by["pathological"], alternative="two-sided",
+                              method="asymptotic", use_continuity=True).pvalue
+    return float(kw_p), float(sd_p)
 
 
 def run(log=print):
@@ -26,7 +44,7 @@ def run(log=print):
     pa = ludb_subj[ludb_subj["group"] == "pathological"]
     log(f"\n  LUDB: {len(hc)} healthy, {len(pa)} pathological subjects")
 
-    hc_mode, hc_ci = bootstrap_mode(hc["CDC_median"].values)
+    hc_mode, hc_ci = bootstrap_mode(hc["CDC_median"].values, n_boot=N_BOOT_HC)
     pa_mode, pa_ci = bootstrap_mode(pa["CDC_median"].values)
     log(f"  Healthy mode = {hc_mode:.4f} [{hc_ci[0]:.4f}, {hc_ci[1]:.4f}]")
     log(f"  PE mode = {pa_mode:.4f} [{pa_ci[0]:.4f}, {pa_ci[1]:.4f}]")
@@ -50,16 +68,18 @@ def run(log=print):
     qtdb = apply_quality_filters(load_beats("qtdb_beats.csv"), reject_beats=False, log=log)
     qtdb_subj = subject_level_aggregate(qtdb)
 
+    # QTDB has no screened healthy controls: its 10 normal-sinus-rhythm records
+    # ('healthy' in the CSV) are patients with a non-pathological ECG (NPE).
     groups = {}
     for g in qtdb_subj["group"].unique():
         gdf = qtdb_subj[qtdb_subj["group"] == g]
         mode, ci = bootstrap_mode(gdf["CDC_median"].values)
-        log(f"  QTDB {g}: n={len(gdf)}, mode={mode:.4f} [{ci[0]:.4f}, {ci[1]:.4f}]")
+        log(f"  QTDB {QTDB_LABELS.get(g, g)}: n={len(gdf)}, mode={mode:.4f} [{ci[0]:.4f}, {ci[1]:.4f}]")
         groups[g] = gdf
 
-    if len(groups) >= 2:
-        kw_stat, kw_p = stats.kruskal(*[groups[g]["CDC_median"].values for g in groups])
-        log(f"  Kruskal-Wallis: H={kw_stat:.2f}, p={kw_p:.4e} {stars(kw_p)}")
+    kw_p, sd_p = qtdb_tests(qtdb_subj)
+    log(f"  Kruskal-Wallis across the three QTDB groups: p={kw_p:.3f} {stars(kw_p)}")
+    log(f"  Sudden death vs pathological ECG (Wilcoxon rank-sum): p={sd_p:.3f} {stars(sd_p)}")
 
     results["qtdb"] = dict(subjects=qtdb_subj, groups={g: len(groups[g]) for g in groups})
     return results

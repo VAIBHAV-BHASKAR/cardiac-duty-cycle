@@ -11,9 +11,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from scipy import stats
 
-from ..config import C_HC, C_NPE, C_PE, FIGURES_DIR
+from ..config import C_HC, C_NPE, C_PE, FIGURES_DIR, N_BOOT_HC, N_BOOT_PATIENTS
 from ..data_loader import bootstrap_mode
-from ._helpers import save_fig
+from ._helpers import save_fig, data_limits
 
 
 # Group taxonomy: HC / NPE / PE
@@ -47,7 +47,8 @@ def plot(pooled, log=print):
     # Panel a: ΔCDC vs Age
     for grp, color, label in GROUPS:
         g = pooled[pooled["hgroup"] == grp]
-        mode, ci = bootstrap_mode(g["CDC_median"].values)
+        mode, ci = bootstrap_mode(g["CDC_median"].values,
+                                  n_boot=N_BOOT_HC if grp == "HC" else N_BOOT_PATIENTS)
         ax1.scatter(g["age"], g["DCDC"], s=_DOT, alpha=0.08, color=color,
                     rasterized=True)
         slope, intercept, r, p, se = stats.linregress(g["age"], g["DCDC"])
@@ -63,7 +64,10 @@ def plot(pooled, log=print):
     ax1.set_xlabel("Age (years)", fontsize=_AX)
     ax1.set_ylabel("$\\Delta$CDC (CDC $-$ 1/$e$)", fontsize=_AX)
     ax1.set_xlim(0, 105)
-    ax1.set_ylim(-0.15, 0.15)
+    # Full data range: no participant is hidden; the fits use all of them
+    ylim = data_limits(pooled["DCDC"], 0.05)
+    ax1.set_ylim(*ylim)
+    log(f"    Fig 1a: Delta-CDC axis {ylim[0]:+.2f} to {ylim[1]:+.2f} shows all {len(pooled):,} participants")
     ax1.legend(fontsize=_LEG * 0.65, loc="lower right", framealpha=0.9)
     ax1.tick_params(labelsize=_TICK, length=4)
     ax1.text(-0.12, 1.04, "(a)", transform=ax1.transAxes, fontsize=_PANEL,

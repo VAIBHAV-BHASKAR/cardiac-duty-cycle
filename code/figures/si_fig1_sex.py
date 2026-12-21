@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from scipy import stats
 
 from ..config import C_HC, C_NPE, C_PE
-from ._helpers import save_fig
+from ._helpers import save_fig, data_limits
 
 # Group taxonomy
 GROUPS = [
@@ -75,7 +75,8 @@ def plot(pooled, log=print):
         ax.set_xlabel("Age (years)", fontsize=_AX)
         ax.set_ylabel("$\\Delta$CDC", fontsize=_AX)
         ax.set_xlim(0, 105)
-        ax.set_ylim(-0.15, 0.15)
+        # Same full-range axis in both sexes: no participant is hidden
+        ax.set_ylim(*data_limits(pooled["DCDC"], 0.05))
         leg = ax.legend(fontsize=_LEG,
                         loc="lower left" if col_idx == 0 else "best")
         leg.get_frame().set(**_LEG_FRAME)

@@ -4,8 +4,9 @@
 import numpy as np
 from scipy.stats import gaussian_kde
 
-from ..config import C_HC, C_PE, C_SD, ONE_OVER_E
+from ..config import C_HC, C_NPE, C_PE, C_SD, ONE_OVER_E, N_BOOT_HC, N_BOOT_PATIENTS
 from ..data_loader import load_beats, apply_quality_filters, subject_level_aggregate, bootstrap_mode
+from ..analyses.gold_standard import qtdb_tests
 from ._helpers import save_fig, new_figure
 
 
@@ -22,9 +23,13 @@ def plot(log=print):
         df = apply_quality_filters(load_beats(fname), reject_beats=False, verbose=False)
         subj = subject_level_aggregate(df)
 
-        color_map = {"healthy": C_HC, "pathological": C_PE, "sudden_death": C_SD}
+        # Healthy controls exist only in LUDB. QTDB's 'healthy' records are
+        # normal-sinus-rhythm patients: non-pathological ECG (NPE).
+        is_ludb = fname.startswith("ludb")
+        color_map = {"healthy": C_HC if is_ludb else C_NPE,
+                     "pathological": C_PE, "sudden_death": C_SD}
         label_map = {
-            "healthy": "Healthy controls",
+            "healthy": "Healthy controls" if is_ludb else "Patients (non-pathological ECG)",
             "pathological": "Patients (pathological ECG findings)",
             "sudden_death": "Patients (sudden death)",
         }
@@ -33,7 +38,9 @@ def plot(log=print):
             g = subj[subj["group"] == grp]
             if len(g) == 0:
                 continue
-            mode, ci = bootstrap_mode(g["CDC_median"].values)
+            hc_group = is_ludb and grp == "healthy"
+            mode, ci = bootstrap_mode(g["CDC_median"].values,
+                                      n_boot=N_BOOT_HC if hc_group else N_BOOT_PATIENTS)
             ax.hist(g["DCDC"].values, bins=25, alpha=0.45, color=color_map[grp], density=True,
                     label=f"{label_map[grp]} (N={len(g)}, mode={mode:.3f})")
             if len(g) > 5:
@@ -48,7 +55,11 @@ def plot(log=print):
         ax.legend(fontsize=6, loc="upper right")
         ax.tick_params(labelsize=8)
         if ax_idx == 1:
-            ax.text(0.97, 0.5, "$\\it{p}$ = n.s. (K-W)",
+            kw_p, sd_p = qtdb_tests(subj)
+            ax.text(0.97, 0.5,
+                    f"Kruskal–Wallis, 3 groups: $p$ = {kw_p:.3f}\n"
+                    f"Sudden death vs pathological ECG\n"
+                    f"(Wilcoxon rank-sum): $p$ = {sd_p:.3f}",
                     transform=ax.transAxes, fontsize=6, ha="right",
                     va="center", color="#555")
 
