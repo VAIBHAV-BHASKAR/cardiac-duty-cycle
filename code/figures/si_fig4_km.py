@@ -134,6 +134,7 @@ def plot(merged, log=print):
         ]
 
     panel_labels = "abc"
+    axes, lowest = [], 100.0
     for ax_idx, (sex_label, data) in enumerate(sex_groups):
         ax = fig.add_axes(positions[ax_idx])
 
@@ -143,6 +144,7 @@ def plot(merged, log=print):
             if len(t) == 0:
                 continue
             km_t, km_s = _kaplan_meier(t["timey"].values, t["death"].values)
+            lowest = min(lowest, float(np.min(km_s)) * 100)
             n_deaths = int(t["death"].sum())
             ax.step(km_t, km_s * 100, where="post", color=color,
                     linewidth=_KM_LW,
@@ -166,8 +168,7 @@ def plot(merged, log=print):
                         frameon=True, handlelength=1.5, borderaxespad=0.0)
         leg.get_frame().set(**_LEG_FRAME)
 
-        # Y-axis: 88–100 captures the full T3 descent (Male panel needs this)
-        ax.set_ylim(88, 100.5)
+        axes.append(ax)
         ax.tick_params(labelsize=_TICK)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -186,5 +187,12 @@ def plot(merged, log=print):
                     ha="left", va="bottom",
                     bbox=dict(facecolor="white", edgecolor=(0.5, 0.5, 0.5),
                               boxstyle="round,pad=0.3", alpha=0.85))
+
+    # Shared y-axis down to the lowest survival in any panel (at least 88-100),
+    # so no part of a curve is cut off
+    y_lo = min(88.0, float(np.floor(lowest)))
+    for ax in axes:
+        ax.set_ylim(y_lo, 100.5)
+    log(f"    S4: survival axis {y_lo:.0f}-100% (lowest curve value {lowest:.2f}%)")
 
     save_fig(fig, "SI_Fig4_KM_survival", log=log)
